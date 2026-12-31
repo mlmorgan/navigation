@@ -168,6 +168,7 @@ function Engine(){
     if(!a||!b)return'';
     const own=e=>(e.r!==undefined?byRoad[e.r].filter(i=>!S[i].link):[e.i]).map(i=>S[i]),T=new Set(own(b).flatMap(s=>[s.u,s.v]));
     if(!own(a).some(s=>T.has(s.u)||T.has(s.v)))return'';
+    if(sameAs(a,b))return `${label(a)} breaks here. Tap a road in between.`;
     const part=(a.r!==undefined?byRoad[a.r]:[a.i]).some(i=>S[i].acc)?` Part of ${label(a)} is for access only.`:'';
     return `You can't legally get from ${label(a)} onto ${label(b)} this way.${part}`;
   }
