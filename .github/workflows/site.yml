@@ -38,7 +38,7 @@ jobs:
         run: rm -rf data && mv old/data data && node test/all.js
       - id: pages
         run: echo "type=$(gh api repos/$GH_REPO/pages --jq .build_type || true)" >> $GITHUB_OUTPUT
-      - run: mkdir site && cp -r index.html app.js engine.js lib data site/
+      - run: mkdir site && cp -r index.html app.js engine.js lib try data site/
       - if: steps.pages.outputs.type == 'workflow'
         uses: actions/upload-pages-artifact@v3
         with: {path: site}

@@ -1,6 +1,7 @@
 // Lets the tests use the engine the way the page does, reading files from data/ instead of fetching them.
 const fs=require('fs'),z=require('zlib'),path=require('path'),dir=process.env.DATA||path.join(__dirname,'..','data');
-const X=require('../engine.js')(),read=f=>z.gunzipSync(fs.readFileSync(path.join(dir,f))).toString(),IX=JSON.parse(fs.readFileSync(path.join(dir,'index.json')));
+const X=require(process.env.ENGINE?path.resolve(process.env.ENGINE):'../engine.js')(),read=f=>z.gunzipSync(fs.readFileSync(path.join(dir,f))).toString(),IX=JSON.parse(fs.readFileSync(path.join(dir,'index.json')));
+if(!X.mend)X.mend=l=>l;      // the trial engine never moves what you've already tapped
 const has={s:new Set(IX.s),m:new Set(IX.m)};let files=0,bytes=0;
 const load=l=>{let n=0;for(const [k,t] of l)if(has[k].has(t)&&!X.have[k].has(t)){const f=`${k}/${t}.bin`;files++;bytes+=fs.statSync(path.join(dir,f)).size;X.add(k,t,JSON.parse(read(f)));n++}return n};
 const at=(q,m=300)=>{load(X.cover(q,m));return X.snap(q)?.node};

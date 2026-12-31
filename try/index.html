@@ -1,0 +1,65 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Build your route (trial)</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../lib/maplibre-gl.css">
+<meta name="description" content="Plan your own route across the UK: tap the roads, and get the notes as road signs.">
+<style>
+@font-face{font-family:Overpass;font-weight:700;src:url(../lib/overpass.woff2) format('woff2')}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{height:100dvh;overflow:hidden;font:16px/1.4 system-ui,sans-serif;color:#1b1b1b;background:#f8f4f0}
+/* the map fills the screen and the notes sit over the bottom of it, so the map never shifts as the notes grow */
+#map{position:fixed;inset:0}
+.maplibregl-ctrl-bottom-right,.maplibregl-ctrl-bottom-left{bottom:var(--ph,0px)!important}
+button{font:inherit;color:inherit;background:#fff;border:1px solid #bbb;border-radius:10px;min-height:44px;padding:0 14px}
+button:focus-visible{outline:3px solid #1b4fa0;outline-offset:1px}
+#north{position:absolute;z-index:2;right:10px;top:10px;width:48px;height:48px;padding:0;border-radius:50%}
+#north span{display:flex;flex-direction:column;align-items:center;line-height:1;font-size:13px}
+#ask,#say{position:fixed;z-index:3;left:10px;bottom:calc(var(--ph,0px) + 10px);margin:0;padding:12px 14px;background:#fff;border-radius:12px;box-shadow:0 1px 8px #0006}
+#ask{right:10px;z-index:4}#ask div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#say{max-width:calc(100% - 76px);font-weight:600}#say.bad{color:#b3261e}
+#panel{position:fixed;z-index:5;left:0;right:0;bottom:0;max-height:38%;display:flex;flex-direction:column;padding:8px 10px;background:#1d1f21;color:#fff;border-radius:16px 16px 0 0}
+#bar{display:flex;align-items:center;gap:8px;margin:0 0 8px 4px}#state{flex:1;font-weight:600}
+#bar button,#arm button{background:none;border-color:#6b6f73;min-height:40px}
+#arm p{margin:4px 4px 10px;font-size:19px;font-weight:600}#arm div{display:flex;gap:8px}#arm button{flex:1}
+.read #panel{max-height:none;height:100%;border-radius:0}.read #say,.read #ask{z-index:6}
+ol{list-style:none;margin:0;padding:0}
+#list{flex:1;overflow:auto;min-height:0;overscroll-behavior:contain}
+#list li{margin-bottom:5px}#list li:last-child{margin-bottom:0}
+#list li>button{display:block;width:100%;min-height:0;padding:0;border:0;border-radius:9px;background:none;text-align:left}
+#list .on{outline:3px solid #ffd21f;outline-offset:-1px}
+#list .off{display:block;width:100%;margin:5px 0 3px;min-height:44px;padding:0;text-align:center;color:#fff;background:#b3261e;border:0;border-radius:9px}
+/* the space for the next road: this is where you're up to */
+.slot b:not(.num){font-size:1em!important}
+.slot{--b:transparent;--f:#fff;border:2px dashed #ffd21f;box-shadow:none!important}.slot svg{color:#ffd21f}.slot i{color:#d5d8da}
+.empty{--b:#33373a;--f:#fff;--e:#8b9095}
+/* road signs: blue for motorways, green with yellow numbers for main routes, white for everything else */
+.sign{display:flex;align-items:center;gap:.5em;width:100%;padding:.14em .5em;border-radius:.4em;font-family:Overpass,system-ui,sans-serif;font-weight:700;font-size:18px;line-height:1.12;text-align:left;box-shadow:inset 0 0 0 .1em var(--e);background:var(--b);color:var(--f);margin-bottom:3px}
+.sign:last-child{margin-bottom:0}
+.sign svg{flex:none;width:2.45em;height:2.45em}
+.sign div{flex:1;min-width:0;padding-top:.12em}
+.sign b,.sign i{display:block;font-style:normal;font-weight:700;overflow-wrap:break-word}
+.sign b{font-size:1.25em}.sign i{font-size:.95em}
+.sign b:not(.num){font-size:1.15em}.sign .num{color:var(--n)}
+.sign .side{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:.25em;padding:0}.sign .far{font-size:.85em;white-space:nowrap}
+.sign .jn{background:#111;color:#fff;border-radius:.2em;padding:.22em .38em .06em;font-size:1.35em}
+.mw{--b:#0b5aa8;--f:#fff;--e:#fff;--n:#fff}.pr{--b:#005c3c;--f:#fff;--e:#fff;--n:#ffd21f}.np{--b:#fff;--f:#111;--e:#111;--n:#111}
+#list .off:focus-visible{outline-color:#fff}
+.read .sign{font-size:clamp(20px,6.3vw,34px)}
+#find{position:fixed;inset:0;z-index:8;background:#fff;display:flex;flex-direction:column;padding:10px 12px}
+#find>div{display:flex;gap:8px}#q{flex:1;min-width:0;font:inherit;font-size:18px;height:48px;padding:0 12px;border:2px solid #1b4fa0;border-radius:10px}
+#hint{margin:10px 2px;color:#444}#hits{flex:1;overflow:auto}#hits button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #ddd;border-radius:0;padding:9px 4px}#hits small{display:block;color:#555;font-size:15px}
+#credit{color:#666;font-size:12px;padding-top:8px}
+#onmap{display:flex;align-items:center;gap:10px;width:100%;margin-top:10px;color:#1b4fa0;font-weight:600;text-align:left}
+[hidden]{display:none!important}
+</style></head><body>
+<div id="map"></div>
+<button id="north" aria-label="Turn the map back to north"><span><b>N</b><svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 0 13 15 7 11 1 15Z" fill="#1b1b1b"/></svg></span></button>
+<div id="ask" hidden>Which road?<div></div></div>
+<p id="say" role="status">Loading the map…</p>
+<div id="panel"><div id="bar"><span id="state"></span><button id="fresh">New</button><button id="undo">Undo</button><button id="open">Full screen</button></div>
+<div id="arm" hidden><p></p><div><button id="insearch">Search instead</button><button id="unarm">Cancel</button></div></div><ol id="list"></ol></div>
+<div id="find" hidden><div><input id="q" type="search" autocomplete="off" enterkeyhint="search" placeholder="Place, road or postcode" aria-label="Search for a place, road or postcode"><button id="quit">Cancel</button></div><button id="onmap"><svg width="20" height="24" viewBox="0 0 20 24" aria-hidden="true"><path d="M10 1a8.5 8.5 0 0 0-8.500 8.500C1.500 16 10 23 10 23s8.500-7 8.500-13.500A8.500 8.500 0 0 0 10 1Zm0 11.500a3 3 0 1 1 0-6 3 3 0 0 1 0 6Z" fill="currentColor"/></svg>Choose on the map instead</button><p id="hint"></p><ol id="hits"></ol><small id="credit">Roads and places © OpenStreetMap contributors, Overture Maps Foundation. Road numbers and postcodes contain OS data © Crown copyright and database right 2026, Royal Mail data © Royal Mail copyright and database right 2026, and National Statistics data © Crown copyright and database right 2026.</small></div>
+<script src="../lib/maplibre-gl.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body></html>
