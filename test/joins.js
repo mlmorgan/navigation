@@ -33,5 +33,8 @@ if(require.main===module){
   let turns=0,quiet=0;const L=[...new Set(X.S.filter(s=>!s.gone&&s.r>=0&&X.roads[s.r][3]).map(s=>s.r))];
   for(const a of L){const v=new Set(X.byRoad[a].flatMap(i=>[X.S[i].u,X.S[i].v]));for(const b of L)if(a<b&&X.byRoad[b].some(i=>v.has(X.S[i].u)||v.has(X.S[i].v))){const R=X.solve([{r:a},{r:b}],null,null);if(R.gaps.length>2)continue;turns++;if(!R.notes.out[1].signs.some(s=>['left','right','ahead','round'].includes(s.a)))quiet++}}
   ok('turning onto another unnamed lane has a sign',turns&&!quiet,`${turns} turns`);
+  // a sharp bend, or a one-way system where one half of the road stops and the other half carries on, isn't turning round
+  const bends=[['A4077',[-3.0760,51.8223],[-3.0937,51.8250]],['A456',[-1.9540,52.4729],[-2.0166,52.4623]],['A4',[-2.6024,51.4506],[-2.6915,51.5023]],['A1',[-6.0475,54.5082],[-5.9362,54.5881]]].filter(([n,s,e])=>!solve([road(n,s)],at(s),at(e)).done).map(b=>b[0]);
+  ok('one road joins up along its whole length, round bends and one-way systems',!bends.length,bends.join());
   process.exitCode=bad?1:0;
 }

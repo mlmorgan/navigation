@@ -71,8 +71,13 @@ function Engine(){
   // Coming back onto a road you've just left, are you now going back the way you came? At a roundabout that means leaving by the arm you came in on.
   function turnsRound(from,f,seen,own){
     if(!S[f>>1].one)return false;      // a two-way road is dealt with by again()
-    let x=from,ring=null;while(!own(x>>1)){if(S[x>>1].rb)ring=x;const r=seen.get(x);if(!r||r.entry||r.from==null)return false;x=r.from}
-    const h=outof(x),w=Math.abs(diff(h,into(f)));if(w<=90)return false;
+    let x=from,ring=null,off=0;while(!own(x>>1)){if(S[x>>1].rb)ring=x;off+=S[x>>1].L;const r=seen.get(x);if(!r||r.entry||r.from==null)return false;x=r.from}
+    // Which way you were going and are going now, each over as long a stretch as you were off your road, so a sharp bend or a splayed junction doesn't count.
+    const p=pts(x),end=p[p.length-1],q=pts(f)[0];let b=[...p].reverse(),c=[...pts(f)];
+    const len=l=>{let d=0;for(let i=1;i<l.length;i++)d+=dist(l[i-1],l[i]);return d},m=Math.max(30,off);
+    for(let y=x,d=len(b);d<m;){const r=seen.get(y);if(!r||r.entry||r.from==null||!own(r.from>>1))break;y=r.from;const l=[...pts(y)].reverse();b.push(...l);d+=len(l)}
+    for(let y=f,d=len(c),been=new Set([f]);d<m;){const w=outof(y),bend=e=>Math.abs(diff(w,into(e)));y=nexts(head(y)).filter(e=>own(e>>1)&&e!==(y^1)&&!been.has(e)).sort((a,b)=>bend(a)-bend(b))[0];if(y===undefined)break;been.add(y);const l=pts(y);c.push(...l);d+=len(l)}      // straight on where it forks
+    if(Math.abs(diff(deg(span(b,m),end),deg(q,span(c,m))))<=135)return false;      // nearer sideways than back
     if(ring==null)return true;
     const been=new Set(),out=[];for(let g=ring;g!==undefined;){been.add(g);const o=nexts(head(g));out.push(...o.filter(e=>own(e>>1)));g=o.find(e=>S[e>>1].rb&&!been.has(e))}
     return!out.includes(f)||out[out.length-1]===f;      // going round, the last way out onto your road is the one you came in by
