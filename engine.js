@@ -66,31 +66,7 @@ function Engine(){
   // With no start, the first entry may be joined anywhere along it.
   // Follows the entries in order. Layer 0 gets from the start to the first one; in layer k you may only use entry k,
   // plus slip roads, roundabouts and the unnamed bits that join it to entry k+1. Wrong ways and banned turns don't exist here.
-  const span=(p,m)=>{let i=1,d=0;for(;i<p.length;i++){const w=dist(p[i-1],p[i]);if(d+w>=m){const t=(m-d)/w;return[p[i-1][0]+(p[i][0]-p[i-1][0])*t,p[i-1][1]+(p[i][1]-p[i-1][1])*t]}d+=w}return p[p.length-1]};
-  const into=f=>{const p=pts(f);return deg(p[0],span(p,30))},outof=f=>{const p=pts(f^1);return deg(span(p,30),p[0])};      // which way you're heading at the start and end of a piece
-  // Coming back onto a road you've just left, are you now going back the way you came? At a roundabout that means leaving by the arm you came in on.
-  function turnsRound(from,f,seen,own){
-    if(!S[f>>1].one)return false;      // a two-way road is dealt with by again()
-    let x=from,ring=null,off=0;while(!own(x>>1)){if(S[x>>1].rb)ring=x;off+=S[x>>1].L;const r=seen.get(x);if(!r||r.entry||r.from==null)return false;x=r.from}
-    // Which way you were going and are going now, each over as long a stretch as you were off your road, so a sharp bend or a splayed junction doesn't count.
-    const p=pts(x),end=p[p.length-1],q=pts(f)[0];let b=[...p].reverse(),c=[...pts(f)];
-    const len=l=>{let d=0;for(let i=1;i<l.length;i++)d+=dist(l[i-1],l[i]);return d},m=Math.max(30,off);
-    for(let y=x,d=len(b);d<m;){const r=seen.get(y);if(!r||r.entry||r.from==null||!own(r.from>>1))break;y=r.from;const l=[...pts(y)].reverse();b.push(...l);d+=len(l)}
-    for(let y=f,d=len(c),been=new Set([f]);d<m;){const w=outof(y),bend=e=>Math.abs(diff(w,into(e)));y=nexts(head(y)).filter(e=>own(e>>1)&&e!==(y^1)&&!been.has(e)).sort((a,b)=>bend(a)-bend(b))[0];if(y===undefined)break;been.add(y);const l=pts(y);c.push(...l);d+=len(l)}      // straight on where it forks
-    if(Math.abs(diff(deg(span(b,m),end),deg(q,span(c,m))))<=135)return false;      // nearer sideways than back
-    if(ring==null)return true;
-    const been=new Set(),out=[];for(let g=ring;g!==undefined;){been.add(g);const o=nexts(head(g));out.push(...o.filter(e=>own(e>>1)));g=o.find(e=>S[e>>1].rb&&!been.has(e))}
-    return!out.includes(f)||out[out.length-1]===f;      // going round, the last way out onto your road is the one you came in by
-  }
-  // The same through a gap in the middle of a dual carriageway: from one side to the other, by turns that add up to nearer back than sideways.
-  function crossesOver(from,f,seen,own){
-    if(!S[f>>1].one||S[from>>1].one)return S[f>>1].one&&S[from>>1].one&&Math.abs(diff(outof(from),into(f)))>135;
-    const r=seen.get(from),x=r&&!r.entry?r.from:null;if(x==null||!own(x>>1)||!S[x>>1].one)return false;      // the gap is one piece, with a carriageway at each end
-    return Math.abs(diff(outof(x),into(from))+diff(outof(from),into(f)))>135;
-  }
-  // or simply down a stretch you've already driven, the other way
-  function again(from,f,seen){if(S[f>>1].one||!seen.has(f^1))return false;for(let x=from;;){if(x===(f^1))return true;const r=seen.get(x);if(!r||r.entry||r.from==null)return false;x=r.from}}
-  function run(list,start,round){      // round: driving past and turning round is allowed
+  function run(list,start){
     const L=[];list.forEach((x,k)=>{if(x.via!==undefined)L.push({i:x.via,e:k,hide:true});L.push({...x,e:k+1})});
     const hit=(k,i)=>{const t=k?L[k-1]:null;return!!t&&(t.r!==undefined?S[i].r===t.r&&!S[i].link:i===t.i)};
     const meets=(k,v)=>adj[v].some(j=>hit(k,j)),touches=(k,v)=>adj[v].some(j=>hit(k,j)||hit(k+1,j));
@@ -104,7 +80,7 @@ function Engine(){
         if(k&&meets(k,s.u)&&meets(k,s.v))return 3;     // straight across another road and back onto your own
         if(roads[s.r][3]&&touches(k,s.u)&&touches(k,s.v))return 3;   // one unnamed piece with your roads at both ends
         return 0};
-      const go=(c,from,v)=>{for(const f of nexts(v)){if(from!=null&&!legal(from,f,past(from)))continue;const s=S[f>>1];if(!round&&k&&from!=null&&own(f>>1)&&((own(from>>1)?crossesOver:turnsRound)(from,f,seen,own)||again(from,f,seen)))continue;
+      const go=(c,from,v)=>{for(const f of nexts(v)){if(from!=null&&!legal(from,f,past(from)))continue;const s=S[f>>1];
           if(hit(k+1,f>>1)){const w=c+s.L;if(!(ni.get(f)?.c<=w))ni.set(f,{c:w,from})}
           if(seen.has(f))continue;const w=cost(f);if(w)h.push(c+s.L*w,{f,from})}};
 const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?seen:layers[q]).get(x);x=r?r.from??null:null;if(r&&r.entry)q--;return x}};
@@ -187,8 +163,7 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
       if(j>=0){const l=[...list];l[j]={...l[j],via:x.i};const h=split(l,start,end).holes;if(h<=now.holes)return{list:l,at:j,holes:h}}}
     const tryAt=p=>{const c=[...now.C].reverse().find(c=>c.at<p),y=c?settle(list.slice(c.at,p),x,c.from):settle([],x,start);
       if(p&&sameAs(list[p-1],y)||p<list.length&&sameAs(list[p],y))return null;      // a road can be used twice, but not twice running
-      const twist=x.i!==undefined&&y.i!==undefined&&p&&p<=list.length&&list[p-1].r!==undefined&&S[x.i].rb;let l=[...list.slice(0,p),y,...list.slice(p)];
-      if(twist){const v=[...list.slice(0,p),y,{...list[p-1],pin:1},...list.slice(p)];if(!twice(v)&&split(v,start,end).holes<split(l,start,end).holes)l=v}      // the roundabout where you turn round and come back
+      const l=[...list.slice(0,p),y,...list.slice(p)];
       const prev=p?list[p-1]:A,next=p<list.length?list[p]:Z;
       return{list:l,at:p,holes:split(l,start,end).holes,prev,next}};
     // How far the whole trip is: what's driven, and a straight line across every gap.
@@ -224,10 +199,8 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
     return list;
   }
   // Why there's a gap before road p in the list, if there's a reason worth giving
-  function why(list,p,start,end){
+  function why(list,p){
     const a=list[p-1],b=list[p];
-    const past=(l,s,z)=>{const R=run(l,s,true);return R.fail<0&&(z==null||!!endsAt(R,z))},c=split(list,start,end).C.filter(c=>c.at<p).pop();
-    if(a?past(b?[a,b]:list.slice(c.at,p),b?null:c.from,b?null:end):b&&start!=null&&past([b],start))return `You'd have to drive past and turn round${a?` on ${label(a)}`:''}. Tap the roundabout where you'd do it, or a road in between.`;
     if(!a||!b)return'';
     const own=e=>(e.r!==undefined?byRoad[e.r].filter(i=>!S[i].link):[e.i]).map(i=>S[i]),T=new Set(own(b).flatMap(s=>[s.u,s.v]));
     if(!own(a).some(s=>T.has(s.u)||T.has(s.v)))return'';

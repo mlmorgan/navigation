@@ -136,7 +136,7 @@ function update(){
   const name=p=>p<0?T.start?.name:p>=n?T.end?.name:X.label(T.roads[p]);
   const row=(signs,f,on)=>{const li=el('li'),b=el('button',on?'on':'');b.append(...signs);b.onclick=f;li.append(b);L.append(li);return li};
   // The next thing to do is always a dashed space in the notes, exactly where the missing road will go.
-  const slot=p=>{const A=name(p-1),B=name(p),y=n?X.why(T.roads,p,...nodes()):'';
+  const slot=p=>{const A=name(p-1),B=name(p),y=n?X.why(T.roads,p):'';
     row([plain('add',n?'Tap the next road':'Tap roads to build your route',y||(!n?'On the map, in any order':A&&B?`Between ${A} and ${B}`:A?`After ${A}`:`Before ${B}`),'slot')],()=>{if(!n){if(T.start)fit([T.start.at],15)}else if((p||T.start)&&(p<n||T.end))lookGap(p);else look(p?p-1:0)}).className='gap'};
   const place=(kind,ask)=>row([T[kind]?plain(kind==='start'?'from':'to',T[kind].name,'','np'):plain(kind==='start'?'from':'to',ask,'','empty')],()=>search(kind));
   place('start','Where from?');
