@@ -1,0 +1,6 @@
+pyarrow
+shapely
+scipy
+pandas
+pyproj
+mapbox-vector-tile

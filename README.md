@@ -17,15 +17,19 @@ It's a plain static site: no server, accounts, database or keys. Routes are save
 
 ## Test it
 
+    node test/all.js            # everything below except the phone check
     node test/trips.js          # real trips
+    node test/joins.js          # how tapped roads get joined up
     node test/legal.js london   # random routes, checked for illegal turns
     node test/phone.js          # the whole page on a phone-sized screen (needs Playwright and the server above)
 
 ## Rebuild the road data
 
+The `site` workflow does this on the 2nd of every month, checks the result and publishes it. That needs Settings > Pages > Source set to GitHub Actions. If a check fails, the site stays as it was. To do it by hand:
+
 Needs about 15 GB of memory, 5 GB of disk and 10 minutes.
 
-    pip install pyarrow shapely scipy pandas pyproj mapbox-vector-tile
+    pip install -r build/requirements.txt
     python3 build/1_download.py && python3 build/2_pieces.py && python3 build/3_join.py
     python3 build/4_tiles.py data && python3 build/5_search.py data
 

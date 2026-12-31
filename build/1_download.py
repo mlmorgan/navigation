@@ -1,11 +1,15 @@
 """Downloads the open data everything is made from, into work/. Roads, signs, junctions, places: Overture Maps. Road numbers, roundabouts, postcodes: Ordnance Survey."""
 import pyarrow.fs as fs,pyarrow.parquet as pq,pyarrow.compute as pc,pyarrow as pa,os,json,shapely,sys,urllib.request
 from concurrent.futures import ThreadPoolExecutor,ProcessPoolExecutor
-RELEASE=os.environ.get('OVERTURE','2026-12-16.0');B=f'overturemaps-us-west-2/release/{RELEASE}/'
 X=(-8.65,1.8,49.85,60.9)          # west, east, south, north
 CAR=['motorway','trunk','primary','secondary','tertiary','unclassified','residential','living_street','service','unknown','pedestrian']
 s3=lambda:fs.S3FileSystem(anonymous=True,region='us-west-2',proxy_options=os.environ.get('HTTPS_PROXY'))
+def latest():
+    f='work/release.txt'          # one release for the whole build
+    if not os.path.exists(f): os.makedirs('work',exist_ok=True);r=max(x.base_name for x in s3().get_file_info(fs.FileSelector('overturemaps-us-west-2/release')) if x.type==fs.FileType.Directory);open(f,'w').write(r)
+    return f'overturemaps-us-west-2/release/{open(f).read()}/'
 def groups(theme):
+    B=latest()
     s=s3();F=[f for f in s.get_file_info(fs.FileSelector(B+theme)) if f.size]
     def g(f):
         m=pq.ParquetFile(f.path,filesystem=s).metadata;n=[m.schema.column(i).path for i in range(m.num_columns)];ix={k:n.index('bbox.'+k) for k in('xmin','xmax','ymin','ymax')};o=[]
@@ -47,7 +51,7 @@ def northern_ireland(out):       # Ordnance Survey stops at Great Britain, so ro
     with ThreadPoolExecutor(4) as e: L=[q for l in e.map(f,[(x,y) for x in range(X(-8.2),X(-5.4)+1) for y in range(Y(55.35),Y(54)+1)]) for q in l]
     pickle.dump(L,open(out,'wb'));print(out,len(L),flush=True)
 if __name__=='__main__':
-    os.makedirs('work/rg',exist_ok=True)
+    os.makedirs('work/rg',exist_ok=True);print(latest())
     with ProcessPoolExecutor(8) as e: list(e.map(road,groups('theme=transportation/type=segment')))
     grab('theme=base/type=infrastructure',['geometry','class','source_tags'],{'class':['motorway_junction']},'work/junctions.parquet')
     grab('theme=divisions/type=division',['geometry','subtype','class','names','country','population','hierarchies'],{},'work/divisions.parquet')

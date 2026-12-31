@@ -4,7 +4,7 @@ const PLACES={manchester:[-2.24,53.47],london:[-.12,51.51],cumbria:[-3.2,54.6],b
 let seed=+process.argv[3]||7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
 const c=PLACES[process.argv[2]||'manchester'];for(const dx of[-.06,0,.06])for(const dy of[-.03,0,.03])load(X.cover([c[0]+dx,c[1]+dy],300));
 const ban=new Set(),read=new Set(),one=new Map(),F=2**23;
-const raw=()=>{for(const k of'sm')for(const t of X.have[k]){if(read.has(k+t))continue;read.add(k+t);const D=JSON.parse(z.gunzipSync(fs.readFileSync(path.join(__dirname,`../data/${k}/${t}.bin`)))),b=D.b+(k==='m'?F:0);
+const raw=()=>{for(const k of'sm')for(const t of X.have[k]){if(read.has(k+t))continue;read.add(k+t);const D=JSON.parse(z.gunzipSync(fs.readFileSync((process.env.DATA||path.join(__dirname,"../data"))+`/${k}/${t}.bin`))),b=D.b+(k==='m'?F:0);
   for(let i=0;i<(D.bans||[]).length;i+=2)ban.add((D.bans[i]+2*b)+'_'+(D.bans[i+1]+2*b));D.seg.forEach((a,i)=>{const n=D.seg.length-(D.x||[]).length;one.set(b+(i<n?i:D.x[i-n]),[a[4]&1,a[0]+D.n,a[1]+D.n])})}};
 let routes=0,steps=0,whole=0,taps=0,refused=0,slow=0;const bad={wrongWay:0,jump:0,banned:0,uTurn:0,cutThrough:0,twice:0,count:0};const t0=Date.now();
 const pool=[...X.S.keys()].filter(i=>!X.S[i].gone&&!X.S[i].m&&X.S[i].c<7);
@@ -22,3 +22,4 @@ while(Date.now()-t0<20000){
     if(X.S[p.i].acc&&!X.S[x.i].acc&&I.slice(0,k).some(y=>y.run===x.run&&!X.S[y.i].acc))bad.cutThrough++});
 }
 console.log(process.argv[2]||'manchester',{routes,whole,taps,refused,steps,slowestTapMs:slow},JSON.stringify(bad),Object.values(bad).some(Boolean)?'FAIL':'ok');
+if(Object.values(bad).some(Boolean))process.exitCode=1;

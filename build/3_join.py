@@ -119,9 +119,23 @@ F=pd.DataFrame(dict(nd=nd,nn=nn,r=rid)).drop_duplicates(['nd','nn']);G=pd.DataFr
 x=G.merge(F,left_on='u',right_on='nd')[['v','nn','r']].merge(F,left_on=['v','nn'],right_on=['nd','nn'],suffixes=('','2'))
 rg=union(R,np.concatenate([rid[i1],rid[i2],x.r.values]),np.concatenate([rid[j1],rid[j2],x.r2.values]));say(rg.max()+1,'roads once numbers are joined')
 assert (pd.DataFrame(dict(g=rg,n=num)).groupby('g').n.nunique()==1).all(),'two numbers on one road'
-# Last: a lane with no name is a road too, as far as the next place where unnamed lanes meet. You tap it like any other.
-q=np.flatnonzero((r<0)&(cls>0)&(fl&(LINK|RB|ONE)==0));d=np.bincount(np.concatenate([u[q],v[q]]),minlength=len(nodes));nd=np.concatenate([u[q],v[q]]);Q=np.concatenate([np.arange(len(q))]*2);h=d[nd]==2
-i,j=tie(nd[h],0);c=union(len(q),Q[h][i],Q[h][j]);m=c.max()+1
+# Last: a lane with no name is a road too, and one road for as long as it simply carries on: at each junction, two pieces belong together
+# if each is the other's straightest way on (or the only one). Any other lane there is a different road, that you'd turn onto. You tap it like any other.
+q=np.flatnonzero((r<0)&(cls>0)&(fl&(LINK|RB|ONE)==0)&(u!=v));lane=np.zeros(n,bool);lane[q]=True
+hot=np.zeros(len(nodes),bool);hot[u[q]]=hot[v[q]]=True;w=np.flatnonzero((cls>0)&(hot[u]|hot[v]));ends=[]      # farm tracks and driveways don't count
+for z,k in((u,0),(v,1)):
+    far=shapely.get_coordinates(shapely.line_interpolate_point(M[w],np.minimum(30,L[w])*(1-2*k)));own=shapely.get_coordinates(shapely.get_point(M[w],-k));ends.append(np.degrees(np.arctan2(far[:,0]-own[:,0],far[:,1]-own[:,1])))
+arms={}
+for i,a,b,x,y in zip(w.tolist(),u[w].tolist(),v[w].tolist(),*[e.tolist() for e in ends]):
+    if hot[a]: arms.setdefault(a,[]).append((i,x))
+    if hot[b]: arms.setdefault(b,[]).append((i,y))
+pa,pb=[],[];bend=lambda x,y:180-abs((x-y+540)%360-180)
+for A in arms.values():
+    if len(A)<2: continue
+    best=[min((bend(x,y),j) for j,(_,y) in enumerate(A) if j!=k)[1] for k,(_,x) in enumerate(A)]
+    for k,j in enumerate(best):
+        if k<j and best[j]==k and lane[A[k][0]] and lane[A[j][0]] and A[k][0]!=A[j][0]: pa.append(A[k][0]);pb.append(A[j][0])
+pos=np.full(n,-1);pos[q]=np.arange(len(q));c=union(len(q),pos[pa],pos[pb]);m=c.max()+1
 r[q]=R+c;rn=np.append(rn,np.zeros(m,int));rr=np.append(rr,np.zeros(m,int));num=np.append(num,np.zeros(m,int));x=np.zeros(m,np.int8);np.maximum.at(x,c,cls[q]);rc=np.append(rc,x);rg=np.append(rg,rg.max()+1+np.arange(m));say(m,'unnamed lanes')
 gc=np.zeros(rg.max()+1,np.int8);np.maximum.at(gc,rg,rc)
 pickle.dump(dict(u=u,v=v,sid=sid,cls=cls,fl=fl,L=L,off=off,C=C,r=r,sg=sg,sb=sb,signs=list(SG),names=S,rn=rn,rr=rr,num=num,rc=rc,rg=rg,gc=gc,nodes=nodes,bans=bans,long=long,hours=hours),open('work/roads.pkl','wb'),protocol=5);say('done')

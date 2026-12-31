@@ -17,14 +17,14 @@ let queue=Promise.resolve();
 const next=f=>queue=queue.then(async()=>{const t=setTimeout(()=>{$('say').className='';$('say').textContent='Loading roads…';$('say').hidden=false;waiting=1},250);
   try{await f()}catch(e){console.error(e);warn='Couldn\'t load the roads there. Check your connection and try again.';update()}finally{clearTimeout(t);if(waiting){waiting=0;if($('say').textContent==='Loading roads…')$('say').hidden=true}}});
 // Your route stays on this phone. A road is kept with the files it's in, and with its name and the spot you tapped in case the road data is updated.
-const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,via:e.via===undefined?undefined:X.S[e.via].g,
+const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,via:e.via===undefined?undefined:X.S[e.via].g,pin:e.pin,
   f:[...(e.r!==undefined?X.whole(e.r):[]),...[e.i,e.via].filter(i=>i!==undefined).map(i=>['s',X.S[i].t])]}))}))}catch{}};
 async function restore(){
   let s;try{s=JSON.parse(localStorage.getItem(KEY))}catch{}
   if(!s)return;await index();const same=s.v===IX.v,roads=[];
   await load([s.start,s.end].filter(Boolean).flatMap(p=>X.cover(p.at,1000)));
   for(const e of s.roads){
-    if(same){await load(e.f);const o={q:e.q};if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);if(e.via!==undefined)o.via=X.local.get(e.via);roads.push(o);continue}
+    if(same){await load(e.f);const o={q:e.q};if(e.pin)o.pin=1;if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);if(e.via!==undefined)o.via=X.local.get(e.via);roads.push(o);continue}
     await load(X.cover(e.q,300));const x=X.near(e.q,60,0).find(x=>X.label(x)===e.n);if(x){if(x.r!==undefined)await load(X.whole(x.r));roads.push(x.r!==undefined?{r:x.r,q:e.q}:{i:x.i,q:e.q})}
   }
   T={start:s.start,end:s.end,roads:roads.filter((e,i)=>!i||!X.sameAs(e,roads[i-1]))};
@@ -79,6 +79,13 @@ function icon(s){
   return g;
 }
 const SAY={left:'Left',right:'Right',ahead:'Straight on',exit:'Leave the motorway',start:'Start on',loose:''};
+// as road signs give it: yards, then quarters of a mile, then whole miles
+function distance(m){
+  if(m==null)return'';const y=m/.9144,q=Math.round(y/440);
+  if(q<1||y<400)return Math.max(50,Math.round(y/50)*50)+' yds';
+  if(q<12){const w=q>>2,f=['','¼','½','¾'][q&3];return(w||'')+f+(q>4?' miles':' mile')}
+  return Math.round(y/1760)+' miles';
+}
 function sign(s){
   const c=s.part&&s.a==='exit'?7:s.part?(s.on.c||0):s.c||0,e=el('div','sign '+(c===7?'mw':c===6?'pr':'np')),t=el('div');
   // "Sale A6144" on the real sign: number big, place under it
@@ -89,9 +96,10 @@ function sign(s){
   if(s.shut&&!s.part)rows.push(`No cars ${s.shut}`);
   for(const m of s.more||[]){rows.push(m.name);if(m.shut)rows.push(`${m.name}: no cars ${m.shut}`)}
   rows.forEach((x,k)=>t.append(el(k?'i':'b',x===num&&num?'num':'',x)));
-  e.append(icon(s),t);if(s.j)e.append(el('span','jn',String(s.j)));
+  const far=s.part?'':distance(s.far),side=el('div','side');if(s.j)side.append(el('span','jn',String(s.j)));if(far)side.append(el('span','far',far));
+  e.append(icon(s),t);if(side.childNodes.length)e.append(side);
   e.setAttribute('role','img');
-  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows].filter(Boolean).join(', ');
+  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows,far&&'for '+far].filter(Boolean).join(', ');
   return e;
 }
 const tailSign=s=>sign({...s,part:false,name:T.end.name,ref:'',c:0});
@@ -128,7 +136,7 @@ function update(){
   const name=p=>p<0?T.start?.name:p>=n?T.end?.name:X.label(T.roads[p]);
   const row=(signs,f,on)=>{const li=el('li'),b=el('button',on?'on':'');b.append(...signs);b.onclick=f;li.append(b);L.append(li);return li};
   // The next thing to do is always a dashed space in the notes, exactly where the missing road will go.
-  const slot=p=>{const A=name(p-1),B=name(p),y=p&&p<n?X.why(T.roads[p-1],T.roads[p]):'';
+  const slot=p=>{const A=name(p-1),B=name(p),y=n?X.why(T.roads,p,...nodes()):'';
     row([plain('add',n?'Tap the next road':'Tap roads to build your route',y||(!n?'On the map, in any order':A&&B?`Between ${A} and ${B}`:A?`After ${A}`:`Before ${B}`),'slot')],()=>{if(!n){if(T.start)fit([T.start.at],15)}else if((p||T.start)&&(p<n||T.end))lookGap(p);else look(p?p-1:0)}).className='gap'};
   const place=(kind,ask)=>row([T[kind]?plain(kind==='start'?'from':'to',T[kind].name,'','np'):plain(kind==='start'?'from':'to',ask,'','empty')],()=>search(kind));
   place('start','Where from?');
