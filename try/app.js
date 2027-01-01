@@ -54,6 +54,28 @@ function tidy(){
   map.setLayerZoomRange('label_other',12,24);      // district names wait until you zoom in
 }
 
+// Roads drawn as in a UK road atlas: thick blue motorways, green main routes, red A roads, yellow B roads, thin pale lanes. The same tiles, other colours and widths.
+const ROAD={motorway:['#1f6fc4','#0d3f7a',[1.4,2.6,4.6,7.5,11,28]],trunk:['#1f9a55','#0b5a2e',[.9,1.5,2.5,5.2,8.5,23]],primary:['#e0453a','#98201a',[.4,.9,1.6,4.2,7.2,21]],secondary:['#f7c331','#a87a0c',[0,.4,1,3.4,6.2,17]],tertiary:['#fdf0a8','#b3a468',[0,0,.5,2.2,5,15]]};
+function atlas(){
+  const Z=[5,7,9,12,14,20],C=Object.entries(ROAD),by=(f,other)=>['match',['get','class'],...C.flatMap(([c,v])=>[c,f(v)]),other];
+  for(const l of map.getStyle().layers){
+    const m=/^(road|bridge|tunnel)_(motorway|trunk_primary|secondary_tertiary|motorway_link|link)(_casing)?$/.exec(l.id);if(!m)continue;
+    const edge=m[3],slip=/link/.test(m[2]),w=(v,k)=>{const x=v[2][k]*(slip?.6:1);return x&&edge?x+[.5,.6,.9,1.6,2.2,3][k]:x};
+    map.setPaintProperty(l.id,'line-color',by(v=>v[edge?1:0],edge?'#b3a468':'#fdf0a8'));
+    map.setPaintProperty(l.id,'line-width',['interpolate',['exponential',1.2],['zoom'],...Z.flatMap((z,k)=>[z,by(v=>w(v,k),edge?k+1:k)])]);
+    if(m[1]==='tunnel'&&!edge)map.setPaintProperty(l.id,'line-opacity',.55);
+  }
+  for(const id of['road_minor_casing','road_service_track_casing'])map.setPaintProperty(id,'line-color','#bdb8b0');
+  for(const id of['highway-name-major','highway-name-minor'])for(const [k,v] of[['text-color','#333'],['text-halo-color','#fff'],['text-halo-width',2],['text-halo-blur',0]])map.setPaintProperty(id,k,v);      // names stay readable over your route
+  // road numbers in the colours of their signs
+  for(const [id,bg,rim] of[['no-m','#0b5aa8','#fff'],['no-t','#005c3c','#ffd21f'],['no-a','#fff','#111']]){const c=document.createElement('canvas');c.width=40;c.height=32;const x=c.getContext('2d');for(const [k,f] of[[0,rim],[2.5,bg]]){x.fillStyle=f;x.beginPath();x.roundRect(k,k,40-2*k,32-2*k,7-k);x.fill()}
+    map.addImage(id,x.getImageData(0,0,40,32),{pixelRatio:2,stretchX:[[10,30]],stretchY:[[10,22]],content:[7,5,33,27]})}
+  const N='highway-shield-non-us',pick=(m,t,a)=>['match',['get','class'],'motorway',m,'trunk',t,a];
+  for(const [k,v] of[['icon-image',pick('no-m','no-t','no-a')],['icon-text-fit','both'],['text-font',['Noto Sans Bold']],['text-size',11]])map.setLayoutProperty(N,k,v);
+  map.setPaintProperty(N,'text-color',pick('#fff','#ffd21f','#111'));
+}
+
+const LINE='#111';      // your route: no road is this colour
 const fc=f=>({type:'FeatureCollection',features:f}),ln=(c,p={})=>({type:'Feature',properties:p,geometry:{type:'LineString',coordinates:c}});
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==undefined)e.textContent=x;return e};
 // ---- road signs
@@ -219,7 +241,7 @@ async function tap(e){
   const low=z<11?5:z<12.5?4:z<14?3:0;
   await load(X.cover(q,20*m).filter(([k])=>k==='m'||z>=11));
   const say=t=>{warn=t;hot=sel=-1;update()},all=X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
-  // Tap the red line to take that road off. Tap any other road and the line goes through that spot.
+  // Tap your line to take that road off. Tap any other road and the line goes through that spot.
   const it=R.items.map(o=>({o,d:X.toLine(q,o.p)})).filter(x=>x.d<20*m).sort((a,b)=>a.d-b.d)[0],dot=T.roads.map((e,k)=>({k,d:X.dist(q,e.q)})).filter(x=>x.d<20*m).sort((a,b)=>a.d-b.d)[0];
   const at=dot&&(!it||dot.d<it.d+8*m)?dot.k:it?.o.on?it.o.k-1:-1,mine=at<0?-1:R.notes.out.findIndex(o=>at>=o.at&&at<=o.to),red=Math.min(it?it.d:1e9,dot?dot.d:1e9);
   const on=x=>R.items.some(o=>(x.r!==undefined?o.s.r===x.r&&!o.s.link:o.i===x.i)&&X.toLine(q,o.p)<20*m)||mine>=0&&X.sameAs(x,T.roads[at]);
@@ -245,7 +267,7 @@ map.on('load',()=>{
     if(l.type==='fill-extrusion')map.removeLayer(l.id);
     else if(l.type==='fill'&&l['source-layer']==='building')map.setLayerZoomRange(l.id,l.minzoom||0,24);
   }
-  tidy();
+  tidy();atlas();
   // start and destination
   const mark=(id,color,r)=>{const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d');
     for(const [k,f] of [[2,'#fff'],[8,color]]){x.fillStyle=f;x.beginPath();x.roundRect(k,k,48-2*k,48-2*k,Math.max(0,r-k));x.fill()}
@@ -258,16 +280,15 @@ map.on('load',()=>{
 
   const all=map.getStyle().layers,lastRoad=all.findLastIndex(l=>l['source-layer']==='transportation'&&l.type!=='symbol'),names=all.slice(lastRoad+1).find(l=>l.type==='symbol').id;
   for(const s of['gaps','trip','dots'])map.addSource(s,{type:'geojson',data:fc([])});
-  const line=(id,p)=>map.addLayer({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
-  line('gaps',{'line-color':'#d4351c','line-width':4,'line-dasharray':[.1,2.2]});
-  line('trip',{'line-color':'#d4351c','line-width':6,'line-opacity':.85});
+  const line=(id,p,source=id)=>map.addLayer({id,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
+  line('gaps-edge',{'line-color':'#fff','line-width':8,'line-dasharray':[.05,1.1]},'gaps');line('gaps',{'line-color':LINE,'line-width':4.5,'line-dasharray':[.1,1.95]});
+  line('trip-edge',{'line-color':'#fff','line-width':13},'trip');line('trip',{'line-color':LINE,'line-width':8});
   // one-way arrows, much earlier than the map normally shows them
   for(const id of['road_one_way_arrow','road_one_way_arrow_opposite']){map.setLayerZoomRange(id,13.5,24);map.setLayoutProperty(id,'icon-size',1.3);map.setLayoutProperty(id,'symbol-spacing',110);map.moveLayer(id,names)}
   // which way you're going
   const A=document.createElement('canvas');A.width=A.height=28;const y=A.getContext('2d');y.strokeStyle='#fff';y.lineWidth=5;y.lineCap=y.lineJoin='round';y.beginPath();y.moveTo(9,5);y.lineTo(19,14);y.lineTo(9,23);y.stroke();map.addImage('way',y.getImageData(0,0,28,28),{pixelRatio:2});
-  map.setPaintProperty('trip','line-width',9);
   map.addLayer({id:'ways',type:'symbol',source:'trip',layout:{'symbol-placement':'line','symbol-spacing':70,'icon-image':'way','icon-size':1,'icon-allow-overlap':true,'icon-ignore-placement':true}},names);
-  map.addLayer({id:'dots',type:'circle',source:'dots',paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':'#d4351c','circle-stroke-width':5}});map.moveLayer('dots','ends');
+  map.addLayer({id:'dots',type:'circle',source:'dots',paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':LINE,'circle-stroke-width':5}});map.moveLayer('dots','ends');
   next(async()=>{await restore();ready=true;update();if(T.start&&T.end)fit([T.start.at,T.end.at],16);else if(T.start||T.end)fit([(T.start||T.end).at],14)});
 });
 map.on('error',()=>{if(!ready)$('say').textContent='The map could not load. It needs an internet connection.'});
