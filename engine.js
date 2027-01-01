@@ -298,7 +298,9 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
       const turn=say.find(p=>p.to!=null&&p.to>f&&p.k===k+1),mine=f<0?road(k+1):road(k+1,f,turn&&turn.to);
       if(own)return;
       if(!k)l.unshift({a:tied?'start':'loose',...mine,far:tied&&it.length?len(0,0):null});
-      else if(f>=0){const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
+      else if(f>=0){const rb=l.find(o=>!o.part&&o.a==='round'&&o.at===f),q=rb&&l.filter(o=>o.part).pop();      // you join it at a roundabout, and that sign says so
+        if(rb){if(q)Object.assign(q,mine,{part:false,far:null});return}
+        const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
     return{first,tail,out:list.map((x,k)=>({name:label(x),signs:per[k],items:it.filter(o=>o.k===k+1)}))};
   }
   // Which files does this need? Small squares have to be there wherever something happens on the route, so that every junction is complete.

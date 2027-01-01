@@ -60,22 +60,23 @@ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!==u
 const NS='http://www.w3.org/2000/svg';
 function icon(s){
   const g=document.createElementNS(NS,'svg');g.setAttribute('viewBox','0 0 60 60');g.setAttribute('aria-hidden','true');
-  const path=(d,w,o)=>{const e=document.createElementNS(NS,'path');e.setAttribute('d',d);e.setAttribute('fill','none');e.setAttribute('stroke','currentColor');e.setAttribute('stroke-width',w);e.setAttribute('stroke-linejoin','round');if(o)e.setAttribute('opacity',o);g.append(e)};
+  const path=(d,w,o)=>{const e=document.createElementNS(NS,'path');e.setAttribute('d',d);e.setAttribute('fill','none');e.setAttribute('stroke','currentColor');e.setAttribute('stroke-width',w);e.setAttribute('stroke-linejoin','round');(o||g).append(e)};
+  const pale=document.createElementNS(NS,'g');pale.setAttribute('opacity',.45);g.append(pale);      // one group, so crossing lines don't show through each other
   const tip=(x,y,a,z=10)=>{const e=document.createElementNS(NS,'path');e.setAttribute('d',`M0 ${-z}L${z*.95} ${z*.55}L${-z*.95} ${z*.55}Z`);e.setAttribute('transform',`translate(${x} ${y}) rotate(${a})`);e.setAttribute('fill','currentColor');g.append(e)};
   if(s.a==='loose'||s.a==='start')return g;
   const m=s.a==='right'?x=>60-x:x=>x,sd=s.a==='right'?90:-90;
   if(s.a==='round'){
     // the real shape of this roundabout, coming in from the bottom
     const R=17,at=(a,r)=>{const t=(a+180)*Math.PI/180;return[30+r*Math.sin(t),30-r*Math.cos(t)]};
-    path(`M30 ${30-R}A${R} ${R} 0 1 1 29.9 ${30-R}Z`,4,.45);
-    for(const a of s.ring.arms)if(Math.abs(a-s.ring.out)>8){const p=at(a,R),q=at(a,R+9);path(`M${p}L${q}`,5,.45)}
+    path(`M30 ${30-R}A${R} ${R} 0 1 1 29.9 ${30-R}Z`,4,pale);
+    for(const a of s.ring.arms)if(Math.abs(a-s.ring.out)>8){const p=at(a,R),q=at(a,R+9);path(`M${p}L${q}`,5,pale)}
     const o=Math.min(s.ring.out,350),p=at(o,R),q=at(o,R+6),t=at(o,R+8);
     path(`M30 58V${30+R}A${R} ${R} 0 ${o>180?1:0} 1 ${p}L${q}`,7);tip(t[0],t[1],o+180,9);
     const n=document.createElementNS(NS,'text');for(const[k,v]of[['x',30],['y',36.5],['text-anchor','middle'],['font-size',18],['fill','currentColor']])n.setAttribute(k,v);n.textContent=s.n;g.append(n);
-  }else if(s.a==='exit'){path('M40 58V4',8,.45);path('M40 56V44L22 22',8);tip(17,16,-39,11)}
+  }else if(s.a==='exit'){path('M40 58V4',8,pale);path('M40 56V44L22 22',8);tip(17,16,-39,11)}
   else if(s.a==='ahead'){path('M30 58V18',9);tip(30,13,0,12)}
   else if(s.a==='from'){const e=document.createElementNS(NS,'circle');for(const[k,v]of[['cx',30],['cy',30],['r',13],['fill','currentColor']])e.setAttribute(k,v);g.append(e)}
-  else{if(s.end)path(`M${m(30)} 22H${m(56)}`,9,.45);path(`M${m(s.end?30:40)} 58V22H${m(18)}`,9);tip(m(13),22,sd,12)}
+  else{if(s.end)path(`M${m(30)} 22H${m(56)}`,9,pale);path(`M${m(s.end?30:40)} 58V22H${m(18)}`,9);tip(m(13),22,sd,12)}
   return g;
 }
 const SAY={left:'Left',right:'Right',ahead:'Straight on',exit:'Leave the motorway',start:'Start on',loose:''};
@@ -98,8 +99,10 @@ function sign(s){
   rows.forEach((x,k)=>t.append(el(k?'i':'b',x===num&&num?'num':'',x)));
   const far=s.part?'':distance(s.far),side=el('div','side');if(s.j)side.append(el('span','jn',String(s.j)));if(far)side.append(el('span','far',far));
   e.append(icon(s),t);if(side.childNodes.length)e.append(side);
+  // where you have something to do but stay on this road
+  if(s.stay){const r=el('div','stay');for(const o of s.stay)r.append(icon(o));e.append(r)}
   e.setAttribute('role','img');
-  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows,far&&'for '+far].filter(Boolean).join(', ');
+  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows,far&&'for '+far,s.stay&&'staying on it at: '+s.stay.map(o=>o.a==='round'?`roundabout, exit ${o.n}`:SAY[o.a].toLowerCase()).join(', ')].filter(Boolean).join(', ');
   return e;
 }
 const tailSign=s=>sign({...s,part:false,name:T.end.name,ref:'',c:0});

@@ -203,10 +203,11 @@ function Engine(){
   function notes(it,list,done,tied){
     const out=[],first=[];
     // the road as a sign shows it. From piece q on, it lists the names you'll meet, up to the next thing you do on that road.
+    // A numbered road goes by its number, so only the name where you join it is given, and any stretch that's shut to cars at times.
     const road=(k,q,z)=>{const x=list[k-1];if(!x)return{name:'',ref:'',c:0};if(x.r===undefined)return{name:label(x),ref:'',c:S[x.i].c};
       const R=roads[x.r],o={name:R[1]&&R[1]!==R[0]||R[1]&&!/^M/.test(R[1])?'':R[0],ref:R[1],c:R[2],more:[]};
       if(q!=null){const n=[];for(let j=q;j<(z??it.length);j++){const y=it[j];if(y.k!==k||!y.on||y.s.rb||n.includes(y.s.nm))continue;if(!n.length)o.c=names[y.s.nm][2];n.push(y.s.nm)}
-        const w=[];for(const m of n){const t=names[m][0];if(t===R[1]||w.some(a=>a.name===t))continue;w.push({name:t,shut:hours[m]})}
+        const w=[];for(const m of n){const t=names[m][0];if(t===R[1]||w.some(a=>a.name===t)||R[1]&&m!==n[0]&&!hours[m])continue;w.push({name:t,shut:hours[m]})}
         if(w.length){o.name=w[0].name;o.shut=w[0].shut;o.more=w.slice(1)}}
       return o};
     const signAt=(q,to)=>{for(let j=q;j<it.length&&j<=to;j++){const w=it[j].f&1?it[j].s.back:it[j].s.sign;if(w)return w}return''};
@@ -251,7 +252,11 @@ function Engine(){
     }
     // hand each sign to the road it leads onto
     const per=list.map(()=>[]),tail=[],from=k=>it.findIndex(x=>x.k===k&&x.on);
-    const say=out.filter(o=>!(o.a==='ahead'&&!o.arrive&&o.to!=null&&it[o.to].on&&it[o.to].k===o.k));      // carrying on along your own road is nothing to do
+    // Staying on a numbered road isn't a sign of its own: its number is on the signs at every junction. It goes inside that road's sign, as a small icon.
+    // Coming off a slip road onto it still counts, because that's where you pick your direction, and so does turning back along it.
+    const stays=o=>{const e=list[o.k-1],j=it.findIndex((x,i)=>i>=o.at&&x.on&&!x.s.rb);if(o.arrive||j<0||it[j].k!==o.k||e?.r===undefined||!roads[e.r][1]||!it.some((x,i)=>i<o.at&&x.k===o.k&&x.on&&!x.s.rb&&!x.s.link))return false;
+      const p=along(it,o.at,-1,200);return dist(p,along(it,j,1,200))>dist(p,it[o.at].p[0])};
+    const say=out.filter(o=>!stays(o)&&!(o.a==='ahead'&&!o.arrive&&o.to!=null&&it[o.to].on&&it[o.to].k===o.k));      // carrying on along your own road is nothing to do
     // how long you stay on a road: from where you join it to the next thing you do. Not known where it runs into a gap.
     const len=(a,m)=>{const z=say[m];if(!z&&!done)return null;let d=0;for(let j=a;j<(z?z.at:it.length);j++)d+=it[j].s.L;return d};
     say.forEach((o,m)=>{const n=o.to!=null&&it[o.to]&&it[o.to].on?it[o.to].k:0;
@@ -263,7 +268,10 @@ function Engine(){
       const turn=say.find(p=>p.to!=null&&p.to>f&&p.k===k+1),mine=f<0?road(k+1):road(k+1,f,turn&&turn.to);
       if(own)return;
       if(!k)l.unshift({a:tied?'start':'loose',...mine,far:tied&&it.length?len(0,0):null});
-      else if(f>=0){const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
+      else if(f>=0){const rb=l.find(o=>!o.part&&o.a==='round'&&o.at===f),q=rb&&l.filter(o=>o.part).pop();      // you join it at a roundabout, and that sign says so
+        if(rb){if(q)Object.assign(q,mine,{part:false,far:null});return}
+        const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
+    for(const o of out)if(stays(o)&&!(o.a==='ahead')){const l=per[o.k-1].filter(s=>!s.part),s=l.filter(s=>(s.to??0)<=o.at).pop()||l[0];if(s)(s.stay=s.stay||[]).push(o)}
     return{first,tail,out:list.map((x,k)=>({name:label(x),signs:per[k],items:it.filter(o=>o.k===k+1)}))};
   }
   // Which files does this need? Small squares have to be there wherever something happens on the route, so that every junction is complete.
