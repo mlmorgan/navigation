@@ -17,7 +17,7 @@ button:focus-visible{outline:3px solid #1b4fa0;outline-offset:1px}
 #ask,#say{position:fixed;z-index:3;left:10px;bottom:calc(var(--ph,0px) + 10px);margin:0;padding:12px 14px;background:#fff;border-radius:12px;box-shadow:0 1px 8px #0006}
 #ask{right:10px;z-index:4}#ask div{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 #say{max-width:calc(100% - 76px);font-weight:600}#say.bad{color:#b3261e}
-#panel{position:fixed;z-index:5;left:0;right:0;bottom:0;max-height:46%;display:flex;flex-direction:column;padding:8px 10px;background:#1d1f21;color:#fff;border-radius:16px 16px 0 0}
+#panel{position:fixed;z-index:5;left:0;right:0;bottom:0;max-height:38%;display:flex;flex-direction:column;padding:8px 10px;background:#1d1f21;color:#fff;border-radius:16px 16px 0 0}
 #bar{display:flex;align-items:center;gap:8px;margin:0 0 8px 4px}#state{flex:1;font-weight:600}
 #bar button,#arm button{background:none;border-color:#6b6f73;min-height:40px}
 #arm p{margin:4px 4px 10px;font-size:19px;font-weight:600}#arm div{display:flex;gap:8px}#arm button{flex:1}
@@ -37,6 +37,7 @@ ol{list-style:none;margin:0;padding:0}
 .sign:last-child{margin-bottom:0}
 .sign svg{flex:none;width:2.45em;height:2.45em}
 .sign div{flex:1;min-width:0;padding-top:.12em}
+.sign:has(.stay){flex-wrap:wrap;row-gap:0}.sign .stay{flex:0 0 100%;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:.1em .35em;padding:0 0 .25em 2.95em}.sign .stay span{display:flex;align-items:center;gap:.35em;padding:0}.sign .stay small{font-size:.72em;white-space:nowrap;padding-top:.15em}.sign .stay svg{width:1.75em;height:1.75em}
 .sign b,.sign i{display:block;font-style:normal;font-weight:700;overflow-wrap:break-word}
 .sign b{font-size:1.25em}.sign i{font-size:.95em}
 .sign b:not(.num){font-size:1.15em}.sign .num{color:var(--n)}

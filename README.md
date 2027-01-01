@@ -7,7 +7,7 @@ It's a plain static site: no server, accounts, database or keys. Routes are save
 - `index.html`, `app.js`: the page
 - `atlas.js`: draws the map like a road atlas
 - `engine.js`: works out how the roads you tapped join up, and writes the notes
-- `try/`: a trial of another way to build a route, at `/try/` on the site. The line goes through the exact spots you tap, and is dashed where roads are still missing. It shares `data/` and `lib/`
+- `try/`: sends old links to the main page
 - `data/`: the roads and search index, as small gzipped files fetched when needed
 - `lib/`: MapLibre and the Overpass font
 - `build/`: scripts that make `data/` from open data

@@ -2,7 +2,7 @@
 
 const $=i=>document.getElementById(i),X=Engine();
 const BLANK={start:null,end:null,roads:[]};
-const KEY='uk-route-1';
+const KEY='uk-route-2';
 let T=structuredClone(BLANK),R=X.solve([],null,null),ready=false,warn='',info='',arm=null,hot=-1,sel=-1;const past=[];   // arm = 'start' or 'end' while you're setting one
 // ---- road files, fetched when they're needed and kept
 const files=new Map();let IX=null,waiting=0;
@@ -17,17 +17,17 @@ let queue=Promise.resolve();
 const next=f=>queue=queue.then(async()=>{const t=setTimeout(()=>{$('say').className='';$('say').textContent='Loading roads…';$('say').hidden=false;waiting=1},250);
   try{await f()}catch(e){console.error(e);warn='Couldn\'t load the roads there. Check your connection and try again.';update()}finally{clearTimeout(t);if(waiting){waiting=0;if($('say').textContent==='Loading roads…')$('say').hidden=true}}});
 // Your route stays on this phone. A road is kept with the files it's in, and with its name and the spot you tapped in case the road data is updated.
-const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,via:e.via===undefined?undefined:X.S[e.via].g,pin:e.pin,
-  f:[...(e.r!==undefined?X.whole(e.r):[]),...[e.i,e.via].filter(i=>i!==undefined).map(i=>['s',X.S[i].t])]}))}))}catch{}};
+const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,
+  f:[...(e.r!==undefined?X.whole(e.r):[]),...(e.i!==undefined?[['s',X.S[e.i].t]]:[])]}))}))}catch{}};
 async function restore(){
-  let s;try{s=JSON.parse(localStorage.getItem(KEY))}catch{}
+  let s;try{s=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('uk-route-1'))}catch{}
   if(!s)return;await index();const same=s.v===IX.v,roads=[];
   await load([s.start,s.end].filter(Boolean).flatMap(p=>X.cover(p.at,1000)));
   for(const e of s.roads){
-    if(same){await load(e.f);const o={q:e.q};if(e.pin)o.pin=1;if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);if(e.via!==undefined)o.via=X.local.get(e.via);roads.push(o);continue}
+    if(same){await load(e.f);const o={q:e.q};if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);roads.push(o);continue}
     await load(X.cover(e.q,300));const x=X.near(e.q,60,0).find(x=>X.label(x)===e.n);if(x){if(x.r!==undefined)await load(X.whole(x.r));roads.push(x.r!==undefined?{r:x.r,q:e.q}:{i:x.i,q:e.q})}
   }
-  T={start:s.start,end:s.end,roads:roads.filter((e,i)=>!i||!X.sameAs(e,roads[i-1]))};
+  T={start:s.start,end:s.end,roads};
 }
 const spot=async q=>{await load(X.cover(q,300));if(!X.snap(q))await load(X.cover(q,3000));return X.snap(q)};
 // The map only moves or turns when you move or turn it. There is no location dot and no suggested route.
@@ -99,8 +99,10 @@ function sign(s){
   rows.forEach((x,k)=>t.append(el(k?'i':'b',x===num&&num?'num':'',x)));
   const far=s.part?'':distance(s.far),side=el('div','side');if(s.j)side.append(el('span','jn',String(s.j)));if(far)side.append(el('span','far',far));
   e.append(icon(s),t);if(side.childNodes.length)e.append(side);
+  // where you have something to do but stay on this road
+  if(s.stay){const r=el('div','stay');const d=(m,x)=>{const b=el('span');b.append(el('small','',distance(m).replace(/ miles?/,' mi')));if(x)b.append(x);r.append(b)};for(const o of s.stay)d(o.leg,icon(o));if(s.rest!=null)d(s.rest);e.append(r)}
   e.setAttribute('role','img');
-  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows,far&&'for '+far].filter(Boolean).join(', ');
+  e.ariaLabel=[s.a==='round'?`Roundabout, exit ${s.n}`:(s.end?'At the end, ':'')+SAY[s.a],s.j?'junction '+s.j:'',...rows,far&&'for '+far,s.stay&&'staying on it: '+s.stay.map(o=>`after ${distance(o.leg)}, ${o.a==='round'?`roundabout, exit ${o.n}`:SAY[o.a].toLowerCase()}`).join(', ')].filter(Boolean).join(', ');
   return e;
 }
 const tailSign=s=>sign({...s,part:false,name:T.end.name,ref:'',c:0});
@@ -113,17 +115,21 @@ function plain(kind,big,small,cls){
     for(const[k,v]of[['d',kind==='to'?FLAG:'M30 14V46M14 30H46'],['fill','none'],['stroke','currentColor'],['stroke-width',7],['stroke-linejoin','round'],['stroke-linecap',kind==='to'?'butt':'round']])r.setAttribute(k,v);g.append(r)}
   t.append(el('b','',big));if(small)t.append(el('i','',small));e.append(g,t);return e;
 }
+// which joined-up stretch of the line a tapped spot is in
+const runOf=k=>R.gaps.filter(p=>p&&p<=k).length;
 function update(){
   $('ask').hidden=true;
   const a=T.start&&X.snap(T.start.at),z=T.end&&X.snap(T.end.at),n=T.roads.length;
   R=X.solve(T.roads,a?a.node:null,z?z.node:null);save();
   // every junction on the route needs its small streets, for counting exits and working out turns
-  const more=X.wants(R);if(more.length&&IX&&more.some(([k,t])=>IX[k].has(t)))next(async()=>{if(await load(more)){T.roads=X.mend(T.roads,...nodes());update()}});
+  const more=X.wants(R);if(more.length&&IX&&more.some(([k,t])=>IX[k].has(t)))next(async()=>{if(await load(more))update()});
   if(ready){
-    // a road with a loose end is shown whole, in grey, so you can see where it could join
-    const loose=new Set(R.gaps.flatMap(p=>[p-1,p]).filter(j=>j>=0&&j<n));
-    map.getSource('picked').setData(fc([...loose].flatMap(j=>{const e=T.roads[j];return e.r===undefined?[ln(X.S[e.i].p)]:X.byRoad[e.r].map(i=>ln(X.S[i].p))})));
-    map.getSource('trip').setData(fc(R.items.map(x=>ln(x.p))));
+    // one line from start to finish: solid where your roads join up, dashed straight across whatever is still missing
+    const run=[];for(const x of R.items){const l=run[x.run]??=[];l.push(...(l.length?x.p.slice(1):x.p))}
+    map.getSource('trip').setData(fc(run.filter(Boolean).map(l=>ln(l))));
+    const from=p=>p?(run[runOf(p-1)]?.at(-1)??T.roads[p-1].q):T.start?.at,to=p=>p<n?T.roads[p].q:T.end?.at;
+    map.getSource('gaps').setData(fc((n?R.gaps:[0]).map(p=>[from(p),to(p)]).filter(([a,b])=>a&&b).map(l=>ln(l))));
+    loose();
     map.getSource('ends').setData(fc([[T.start,'start'],[T.end,'end']].filter(x=>x[0]).map(([p,kind])=>({type:'Feature',properties:{name:p.name,kind},geometry:{type:'Point',coordinates:p.at}}))));
     for(const id of PLACES)map.setLayoutProperty(id,'visibility',arm?'visible':'none');
   }
@@ -138,11 +144,11 @@ function update(){
   const row=(signs,f,on)=>{const li=el('li'),b=el('button',on?'on':'');b.append(...signs);b.onclick=f;li.append(b);L.append(li);return li};
   // The next thing to do is always a dashed space in the notes, exactly where the missing road will go.
   const slot=p=>{const A=name(p-1),B=name(p),y=n?X.why(T.roads,p):'';
-    row([plain('add',n?'Tap the next road':'Tap roads to build your route',y||(!n?'On the map, in any order':A&&B?`Between ${A} and ${B}`:A?`After ${A}`:`Before ${B}`),'slot')],()=>{if(!n){if(T.start)fit([T.start.at],15)}else if((p||T.start)&&(p<n||T.end))lookGap(p);else look(p?p-1:0)}).className='gap'};
+    row([plain('add',n?'Tap the next road':'Tap roads to build your route',y||(!n?'Tap every road you want to use, in any order':A&&B?`Between ${A} and ${B}`:A?`After ${A}`:`Before ${B}`),'slot')],()=>{if(!n){if(T.start)fit([T.start.at],15)}else if((p||T.start)&&(p<n||T.end))lookGap(p);else fit([T.roads[p?p-1:0].q],14)}).className='gap'};
   const place=(kind,ask)=>row([T[kind]?plain(kind==='start'?'from':'to',T[kind].name,'','np'):plain(kind==='start'?'from':'to',ask,'','empty')],()=>search(kind));
   place('start','Where from?');
-  R.notes.out.forEach((o,k)=>{if(gaps.includes(k))slot(k);
-    const li=row(o.signs.map(sign),()=>{const s=sel===k&&!document.body.classList.contains('read')?-1:k;if(document.body.classList.contains('read'))shut();sel=s;hot=-1;update();if(s>=0)look(k)},k===sel);if(k===hot)li.className='hot';
+  R.notes.out.forEach((o,k)=>{if(gaps.includes(o.at))slot(o.at);
+    const li=row(o.signs.map(sign),()=>{const s=sel===k&&!document.body.classList.contains('read')?-1:k;if(document.body.classList.contains('read'))shut();sel=s;hot=-1;update();if(s>=0)look(k)},k===sel);if(hot>=o.at&&hot<=o.to)li.className='hot';
     if(k===sel){const x=el('button','off','Remove '+o.name);x.onclick=()=>drop(k);li.append(x);li.classList.add('hot')}});
   if(!R.done)if(gaps.includes(n)||!n||!T.end&&!gaps.length)slot(n);
   if(R.done&&R.notes.tail.length)row(R.notes.tail.map(tailSign),()=>fit([T.end.at],15.5));
@@ -152,13 +158,15 @@ function update(){
   if(h)h.scrollIntoView({block:'nearest'});(n?g:null)?.scrollIntoView({block:'nearest'});
   document.documentElement.style.setProperty('--ph',document.body.classList.contains('read')?'0px':$('panel').offsetHeight+'px');
 }
+// A road that isn't joined to anything yet shows as a short length of line where you tapped it, the same size on screen at any zoom.
+function loose(){const m=22*40075016*Math.cos(54*Math.PI/180)/(512*2**map.getZoom());map.getSource('loose').setData(fc(T.roads.filter((e,k)=>R.gaps.includes(k)&&R.gaps.includes(k+1)).map(e=>ln(X.stub(e,m)))))}
 const fit=(p,z)=>map.fitBounds(p.reduce((b,q)=>b.extend(q),new maplibregl.LngLatBounds(p[0],p[0])),{padding:{top:70,left:50,right:60,bottom:$('panel').offsetHeight+50},maxZoom:z,bearing:map.getBearing(),animate:false});
-function lookGap(p){     // the two loose ends, at their closest
-  const m=X.apart(p?T.roads[p-1]:T.start.at,p<T.roads.length?T.roads[p]:T.end.at);fit([m.p,m.q],16);
+function lookGap(p){     // the two spots either side of it
+  fit([p?T.roads[p-1].q:T.start.at,p<T.roads.length?T.roads[p].q:T.end.at],16);
 }
 function look(k){     // show the stretch of map behind one line of the notes
-  const o=R.notes.out[k],e=T.roads[k];
-  fit((o.items.length?o.items.map(x=>x.p):e.r===undefined?[X.S[e.i].p]:X.byRoad[e.r].map(i=>X.S[i].p)).flat(),16);
+  const o=R.notes.out[k];
+  fit(o.items.length?o.items.flatMap(x=>x.p):[T.roads[o.at].q],o.items.length?16:14);
 }
 // ---- search, like the index at the back of an atlas: it finds the place and shows you where it is, and that's all
 const flat=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f'’.]/g,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -191,50 +199,45 @@ async function hits(){
   $('hint').textContent=o.length?(o.length>40||L.more?'Best matches, nearest to your map first. Type more to narrow it down.':''):L.more?'Keep typing.':'Nothing found. Try the town or postcode, or choose it on the map.';
   for(const [,,,e] of o.slice(0,40)){const li=el('li'),b=el('button','',e.n);b.append(el('small','',e.w));b.onclick=()=>{const k=want;shut();fit([e.at],e.k<2?13:15.5);next(async()=>{
       if(!await spot(e.at)){warn='There\'s no road near there. Try choosing it on the map.';return update()}
-      keep();T[k]={at:e.at,name:e.n};T.roads=X.mend(T.roads,...nodes());update()})};li.append(b);H.append(li)}
+      keep();T[k]={at:e.at,name:e.n};update()})};li.append(b);H.append(li)}
 }
 $('q').oninput=hits;$('quit').onclick=shut;
 $('onmap').onclick=()=>{shut();arm=want;update()};
 $('unarm').onclick=()=>{arm=null;update()};$('insearch').onclick=()=>search(arm);
 const nodes=()=>[T.start&&X.snap(T.start.at).node,T.end&&X.snap(T.end.at).node];
 const keep=()=>past.push(JSON.stringify(T));
-function add(t){
-  keep();const e=t.list[t.at];T.roads=X.mend(t.list,...nodes());hot=T.roads.indexOf(e);sel=-1;
-  const it=X.solve(T.roads,...nodes()).items.filter(x=>x.k===hot+1&&x.on),own=it.length?it.map(x=>x.s.nm):e.r!==undefined&&!X.roads[e.r][1]?[X.S[X.byRoad[e.r][0]].nm]:[],h=own.find(m=>X.hours[m]);
+function add(x){      // the line now goes through this spot; nothing else about it changes
+  keep();const e={...(x.r!==undefined?{r:x.r}:{i:x.i}),q:X.spotOn(x.seg,x.q)};({list:T.roads,at:hot}=X.place(T.roads,e,...nodes()));sel=-1;
+  const it=X.solve(T.roads,...nodes()).items.filter(x=>x.k===hot+1&&x.on),h=[X.S[x.seg].nm,...it.map(x=>x.s.nm)].find(m=>X.hours[m]);
   if(h!==undefined)warn=`Careful: part of ${X.names[h][0]} is closed to cars ${X.hours[h].replace('-',' to ')}.`;update()}
-function drop(k){keep();info=`Removed ${X.label(T.roads[k])}.`;T.roads.splice(k,1);T.roads=T.roads.filter((e,i)=>!i||!X.sameAs(e,T.roads[i-1]));hot=sel=-1;update()}
+function drop(k){const o=R.notes.out[k];keep();info=`Removed ${o.name}.`;T.roads.splice(o.at,o.to-o.at+1);hot=sel=-1;update()}
 map.on('click',e=>{if(ready)next(()=>tap(e))});
 async function tap(e){
   const q=[e.lngLat.lng,e.lngLat.lat];
   if(arm){
     const f=map.queryRenderedFeatures([[e.point.x-14,e.point.y-14],[e.point.x+14,e.point.y+14]]).find(f=>f.sourceLayer==='poi'&&f.properties.name&&f.properties.subclass!=='bus_stop');
     const k=arm;if(!await spot(q)){warn='There\'s no road near there.';return update()}
-    keep();T[k]={at:q,name:f?f.properties.name:k==='start'?'Start':'Destination'};arm=null;hot=sel=-1;
-    T.roads=X.mend(T.roads,...nodes());return update();
+    keep();T[k]={at:q,name:f?f.properties.name:k==='start'?'Start':'Destination'};arm=null;hot=sel=-1;return update();
   }
   const m=40075016*Math.cos(q[1]*Math.PI/180)/(512*2**map.getZoom()),z=map.getZoom();
   // only what you can see at this zoom, and only what's right under your finger
-  const low=z<REDS?6:z<11?5:z<12.5?4:z<14?3:0,all0=()=>X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
+  const low=z<REDS?6:z<11?5:z<12.5?4:z<14?3:0;
   await load(X.cover(q,20*m).filter(([k])=>k==='m'||z>=11));
-  // a road is yours where it's highlighted: tapping there removes it. Elsewhere along the same road, a tap uses it again.
-  const loose=new Set(R.gaps.flatMap(p=>[p-1,p]));
-  const mine=x=>T.roads.findIndex((e,k)=>X.sameAs(e,x)&&(e.r===undefined||loose.has(k)||R.items.some(o=>o.k===k+1&&X.toLine(q,o.p)<20*m))||x.i!==undefined&&e.via===x.i);
-  const seen=all0(),all=seen.concat(low?X.near(q,20*m,0).filter(x=>mine(x)>=0&&!seen.some(y=>X.sameAs(x,y))):[]).sort((a,b)=>a.d-b.d),c=all.filter(x=>x.d-all[0].d<8*m);
-  const say=t=>{warn=t;hot=sel=-1;update()};
-  if(!c.length)return say('No road there. Zoom in and try again.');
-  const k=mine(c[0]),off=()=>{const e=T.roads[k];if(c[0].i!==undefined&&e.via===c[0].i){keep();delete e.via;info='Removed that slip road.';update()}else drop(k)};
-  await load(c.flatMap(x=>x.r!==undefined?X.whole(x.r):[]));
-  const N=nodes(),fresh=c.filter(x=>mine(x)<0&&!(x.i!==undefined&&R.items.some(o=>o.i===x.i)));
-  if(!fresh.length)return k>=0?off():say('That\'s already part of your route.');
-  const tries=fresh.map(x=>X.place(T.roads,{...(x.r!==undefined?{r:x.r}:{i:x.i}),q},...N)),ok=tries.filter(t=>t.list),low1=Math.min(...ok.map(t=>t.holes));
-  const good=[];for(const t of ok)if(t.holes===low1&&!good.some(g=>X.label(g.list[g.at])===X.label(t.list[t.at])))good.push(t);
-  if(!good.length)return k>=0?off():say(tries[0].why);
-  if(good.length===1&&k<0)return add(good[0]);
-  const d=$('ask').querySelector('div');d.replaceChildren();
-  const opt=(t,f)=>{const b=el('button','',t);b.onclick=f;d.append(b)};
-  if(k>=0)opt('Remove '+X.label(T.roads[k]),off);
-  for(const g of good.slice(0,4))opt((k>=0?'Add ':'')+X.label(g.list[g.at]),()=>add(g));
-  opt('Cancel',()=>{$('ask').hidden=true});$('ask').hidden=false;
+  const say=t=>{warn=t;hot=sel=-1;update()},all=X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
+  // Tap your line to take that road off. Tap any other road and the line goes through that spot.
+  const it=R.items.map(o=>({o,d:X.toLine(q,o.p)})).filter(x=>x.d<20*m).sort((a,b)=>a.d-b.d)[0],dot=T.roads.map((e,k)=>({k,d:X.dist(q,e.q)})).filter(x=>x.d<20*m).sort((a,b)=>a.d-b.d)[0];
+  const at=dot&&(!it||dot.d<it.d+8*m)?dot.k:it?.o.on?it.o.k-1:-1,mine=at<0?-1:R.notes.out.findIndex(o=>at>=o.at&&at<=o.to),red=Math.min(it?it.d:1e9,dot?dot.d:1e9);
+  const on=x=>R.items.some(o=>(x.r!==undefined?o.s.r===x.r&&!o.s.link:o.i===x.i)&&X.toLine(q,o.p)<20*m)||mine>=0&&X.sameAs(x,T.roads[at]);
+  // where roads are too close together to tell apart, it's the one drawn biggest
+  const c=all.filter(x=>!on(x)),near=Math.min(...c.map(x=>x.d)),size=x=>x.r===undefined?-1:X.S[x.seg].c,x=c.filter(x=>x.d<near+8*m).sort((a,b)=>size(b)-size(a)||a.d-b.d)[0];
+  const put=async()=>{if(x.r!==undefined)await load(X.whole(x.r));await load(X.cover(q,300).filter(([k])=>k==='m'||z>=11));add(x)};
+  if(red<1e9&&(!x||red<=x.d)){
+    if(mine<0)return x?put():say('That joins two of your roads. Tap one of them to take it off.');
+    if(!x||x.r===undefined||x.d>red+8*m)return drop(mine);
+    const d=$('ask').querySelector('div');d.replaceChildren();const opt=(t,f)=>{const b=el('button','',t);b.onclick=f;d.append(b)};      // taking one off and adding another are too different to guess between
+    opt('Add '+X.label(x),()=>next(put));opt('Remove '+X.label(T.roads[at]),()=>drop(mine));opt('Cancel',()=>{$('ask').hidden=true});$('ask').hidden=false;return;
+  }
+  return x?put():say('No road there. Zoom in and try again.');
 }
 // fetch the streets you're looking at, so a tap answers at once
 map.on('moveend',()=>{if(map.getZoom()>=13)load(X.cover(map.getCenter().toArray(),300)).catch(()=>{})});
@@ -259,12 +262,16 @@ map.on('load',()=>{
     paint:{'text-color':'#1b1b1b','text-halo-color':'#fff','text-halo-width':2}});
 
   const all=map.getStyle().layers,lastRoad=all.findLastIndex(l=>l['source-layer']==='transportation'&&l.type!=='symbol'),names=all.slice(lastRoad+1).find(l=>l.type==='symbol').id;
-  for(const s of['picked','trip'])map.addSource(s,{type:'geojson',data:fc([])});
+  for(const s of['gaps','trip','loose'])map.addSource(s,{type:'geojson',data:fc([])});
   const line=(id,p,source=id)=>map.addLayer({id,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
-  line('picked-edge',{'line-color':'#fff','line-width':12},'picked');line('picked',{'line-color':'#8a8a8a','line-width':7});
-  line('trip-edge',{'line-color':'#fff','line-width':12},'trip');line('trip',{'line-color':LINE,'line-width':7});
+  line('gaps-edge',{'line-color':'#fff','line-width':8,'line-dasharray':[.05,1.1]},'gaps');line('gaps',{'line-color':LINE,'line-width':4.5,'line-dasharray':[.1,1.95]});
+  line('trip-edge',{'line-color':'#fff','line-width':13},'trip');line('trip',{'line-color':LINE,'line-width':8});
+  line('loose-edge',{'line-color':'#fff','line-width':13},'loose');line('loose',{'line-color':LINE,'line-width':8});map.on('zoomend',()=>{if(ready)loose()});
   // one-way arrows, much earlier than the map normally shows them
   for(const id of['road_one_way_arrow','road_one_way_arrow_opposite']){map.setLayerZoomRange(id,13.5,24);map.setLayoutProperty(id,'icon-size',1.3);map.setLayoutProperty(id,'symbol-spacing',110);map.moveLayer(id,names)}
+  // which way you're going
+  const A=document.createElement('canvas');A.width=A.height=28;const y=A.getContext('2d');y.strokeStyle='#fff';y.lineWidth=5;y.lineCap=y.lineJoin='round';y.beginPath();y.moveTo(9,5);y.lineTo(19,14);y.lineTo(9,23);y.stroke();map.addImage('way',y.getImageData(0,0,28,28),{pixelRatio:2});
+  map.addLayer({id:'ways',type:'symbol',source:'trip',layout:{'symbol-placement':'line','symbol-spacing':70,'icon-image':'way','icon-size':1,'icon-allow-overlap':true,'icon-ignore-placement':true}},names);
   next(async()=>{await restore();ready=true;update();if(T.start&&T.end)fit([T.start.at,T.end.at],16);else if(T.start||T.end)fit([(T.start||T.end).at],14)});
 });
 map.on('error',()=>{if(!ready)$('say').textContent='The map could not load. It needs an internet connection.'});

@@ -63,48 +63,56 @@ function Engine(){
   class Heap{constructor(){this.a=[]}push(k,v){const a=this.a;let i=a.push([k,v])-1;while(i){const p=(i-1)>>1;if(a[p][0]<=a[i][0])break;[a[p],a[i]]=[a[i],a[p]];i=p}}
     pop(){const a=this.a,t=a[0],l=a.pop();if(a.length){a[0]=l;let i=0;for(;;){let c=2*i+1;if(c>=a.length)break;if(c+1<a.length&&a[c+1][0]<a[c][0])c++;if(a[i][0]<=a[c][0])break;[a[i],a[c]]=[a[c],a[i]];i=c}}return t}}
 
-  // With no start, the first entry may be joined anywhere along it.
-  // Follows the entries in order. Layer 0 gets from the start to the first one; in layer k you may only use entry k,
-  // plus slip roads, roundabouts and the unnamed bits that join it to entry k+1. Wrong ways and banned turns don't exist here.
+  // Your route is a line through the spots you tapped, in order. Each entry is a road (or one unnamed piece) and the spot on it.
+  // A spot covers the piece of road under it, and the other carriageway beside it, as you can't choose which side you'll be on.
+  const bear=s=>deg(s.p[0],s.p[s.p.length-1]);
+  function under(e){
+    let b=null,o=null;for(const i of byRoad[e.r]||[]){const s=S[i];if(s.link)continue;const d=toLine(e.q,s.p);if(!b||d<b.d)b={d,i}}
+    if(!b)return new Set();const w=bear(S[b.i]);
+    if(S[b.i].one)for(const i of around(e.q,150)){const s=S[i];if(s.r!==e.r||s.link||!s.one||s.rb||Math.abs(diff(w,bear(s)))<90)continue;const d=toLine(e.q,s.p);if(d<150&&(!o||d<o.d))o={d,i}}
+    return new Set(o?[b.i,o.i]:[b.i]);
+  }
+  // Follows the entries in order. Layer 0 gets from the start to the first road; after that you may only use the road you're on,
+  // plus slip roads, roundabouts and the unnamed bits that join it to the next one. A layer with `at` begins at a tapped spot.
+  // Wrong ways and banned turns don't exist here.
   function run(list,start){
-    const L=[];list.forEach((x,k)=>{if(x.via!==undefined)L.push({i:x.via,e:k,hide:true});L.push({...x,e:k+1})});
+    const L=[];list.forEach((x,k)=>{if(x.r===undefined)return L.push({i:x.i,e:k+1});if(!k||list[k-1].r!==x.r)L.push({r:x.r,e:k+1});L.push({r:x.r,e:k+1,at:under(x)})});
     const hit=(k,i)=>{const t=k?L[k-1]:null;return!!t&&(t.r!==undefined?S[i].r===t.r&&!S[i].link:i===t.i)};
     const meets=(k,v)=>adj[v].some(j=>hit(k,j)),touches=(k,v)=>adj[v].some(j=>hit(k,j)||hit(k+1,j));
     const layers=[];let init=new Map();const free=start==null;
-    if(free&&L.length){layers.push(new Map());const t=L[0];for(const i of t.r!==undefined?byRoad[t.r]:[t.i])if(hit(1,i)){init.set(i*2,{c:0,from:null});if(!S[i].one)init.set(i*2+1,{c:0,from:null})}}
+    if(free&&L.length){layers.push(new Map());for(const i of L[0].r!==undefined?L[1].at:[L[0].i]){init.set(i*2,{c:0,from:null});if(!S[i].one)init.set(i*2+1,{c:0,from:null})}}
     for(let k=free?1:0;k<=L.length;k++){
-      const ends=k===0||k===L.length||!!(L[k-1]&&L[k-1].i!==undefined)||!!(L[k]&&L[k].i!==undefined),seen=new Map(),h=new Heap(),ni=new Map();
-      const own=i=>hit(k,i)&&!S[i].rb,cost=f=>{const i=f>>1,s=S[i];
+      const ends=k===0||k===L.length||!!(L[k-1]&&L[k-1].i!==undefined)||!!(L[k]&&L[k].i!==undefined),seen=new Map(),h=new Heap(),ni=new Map(),at=L[k]&&L[k].at;
+      const cost=f=>{const i=f>>1,s=S[i];
         if(k&&hit(k,i))return 1;if(s.rb)return 1.2;if(s.link)return 1.5;if(s.r<0)return s.c>0||ends?3:0;
         if(s.L<30&&(adj[head(f)]||[]).some(j=>S[j].link||S[j].rb||hit(k,j)||hit(k+1,j)))return 3;   // the few metres inside a junction
         if(k&&meets(k,s.u)&&meets(k,s.v))return 3;     // straight across another road and back onto your own
         if(roads[s.r][3]&&touches(k,s.u)&&touches(k,s.v))return 3;   // one unnamed piece with your roads at both ends
         return 0};
       const go=(c,from,v)=>{for(const f of nexts(v)){if(from!=null&&!legal(from,f,past(from)))continue;const s=S[f>>1];
-          if(hit(k+1,f>>1)){const w=c+s.L;if(!(ni.get(f)?.c<=w))ni.set(f,{c:w,from})}
+          if(!at&&hit(k+1,f>>1)){const w=c+s.L;if(!(ni.get(f)?.c<=w))ni.set(f,{c:w,from})}
           if(seen.has(f))continue;const w=cost(f);if(w)h.push(c+s.L*w,{f,from})}};
-const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?seen:layers[q]).get(x);x=r?r.from??null:null;if(r&&r.entry)q--;return x}};
+      const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;let r=(q===k?seen:layers[q]).get(x);while(r&&r.same)r=layers[--q].get(x);x=r?r.from??null:null;if(r&&r.entry)q--;return x}};
       if(!k)go(0,null,start);
-      init.forEach((e,f)=>h.push(e.c,{f,from:e.from,entry:true}));
-      while(h.a.length){const [c,x]=h.pop();if(seen.has(x.f))continue;seen.set(x.f,{c,from:x.from,entry:x.entry});go(c,x.f,head(x.f))}
+      init.forEach((e,f)=>h.push(e.c,{f,from:e.from,entry:true,same:e.same}));
+      while(h.a.length){const [c,x]=h.pop();if(seen.has(x.f))continue;seen.set(x.f,{c,from:x.from,entry:x.entry,same:x.same});if(at&&at.has(x.f>>1))ni.set(x.f,{c,from:x.f,same:true});go(c,x.f,head(x.f))}
       layers.push(seen);if(k===L.length)break;
-      if(!ni.size)return{L,layers,fail:L[k].hide?L[k].e:L[k].e-1};
+      if(!ni.size)return{L,layers,fail:L[k].e-1};
       init=ni;
     }
     return{L,layers,fail:-1};
   }
   function trace({L,layers},f){
     const items=[];
-    for(let k=layers.length-1;k>=0&&f!=null;k--)for(;;){const e=layers[k].get(f);if(!e)return null;
-      const s=S[f>>1],t=L[k-1];items.push({f,i:f>>1,s,p:pts(f),v:head(f),k:t?t.e:0,on:!!t&&!t.hide&&(t.r!==undefined?s.r===t.r&&!s.link:f>>1===t.i)});
+    for(let k=layers.length-1;k>=0&&f!=null;k--)for(;;){const e=layers[k].get(f);if(!e)return null;if(e.same)break;
+      const s=S[f>>1],t=L[k-1];items.push({f,i:f>>1,s,p:pts(f),v:head(f),k:t?t.e:0,on:!!t&&(t.r!==undefined?s.r===t.r&&!s.link:f>>1===t.i)});
       f=e.from;if(e.entry||f==null)break}
     return items.reverse();
   }
-  function reach(list,start){        // the cheapest legal way to the last entry, as near as possible to the spot tapped
+  function reach(list,start){        // the cheapest legal way to the last spot
     const R=run(list,start);if(R.fail>=0)return{fail:R.fail};
-    const t=R.L[R.L.length-1],q=t.q;let b=null;
-    for(const [f,e] of R.layers[R.layers.length-1]){const s=S[f>>1];if(t.r!==undefined?s.r!==t.r||s.link:f>>1!==t.i)continue;
-      const w=e.c+(q?Math.max(0,toLine(q,s.p)-40)*50:0);if(!b||w<b.w)b={w,f}}
+    const t=R.L[R.L.length-1];let b=null;
+    for(const [f,e] of R.layers[R.layers.length-1])if((t.at?e.same:f>>1===t.i)&&(!b||e.c<b.w))b={w:e.c,f};
     return b?{f:b.f,items:trace(R,b.f)}:{fail:list.length-1};
   }
   // Breaks the list into stretches that join up legally. The first is tied to the start if it can be; the rest hang free.
@@ -118,31 +126,30 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
     const last=C[C.length-1],fin=last&&last.R?endsAt(last.R,end):null;
     return{C,tied,fin,holes:(tied?0:1)+Math.max(0,C.length-1)+(fin?0:1)};
   }
+  // the part of a line from one end to the spot nearest q
+  function upto(p,q){let b={d:1e12};const KX=kx(q[1]);for(let k=1;k<p.length;k++){const ax=(p[k-1][0]-q[0])*KX,ay=(p[k-1][1]-q[1])*KY,dx=(p[k][0]-p[k-1][0])*KX,dy=(p[k][1]-p[k-1][1])*KY,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(ax+t*dx,ay+t*dy);if(d<b.d)b={d,k,c:[p[k-1][0]+(p[k][0]-p[k-1][0])*t,p[k-1][1]+(p[k][1]-p[k-1][1])*t]}}
+    return[...p.slice(0,b.k),b.c]}
+  // a short length of the road either side of the spot you tapped
+  function stub(e,m){
+    const s=lines(e).reduce((b,s)=>{const d=toLine(e.q,s.p);return!b||d<b.d?{d,p:s.p}:b},null).p;
+    const half=p=>{const l=upto(p,e.q).reverse(),o=[l[0]];let left=m;for(let k=1;k<l.length&&left>0;k++){const d=dist(l[k-1],l[k]);o.push(d<=left?l[k]:[l[k-1][0]+(l[k][0]-l[k-1][0])*left/d,l[k-1][1]+(l[k][1]-l[k-1][1])*left/d]);left-=d}return o};
+    return[...half(s).reverse(),...half([...s].reverse()).slice(1)]}
   function solve(list,start,end){
     const {C,tied,fin,holes}=split(list,start,end),done=!!list.length&&!holes;let items=[],out=[],tail=[];
     C.forEach((c,n)=>{
       const f=n===C.length-1?fin:null;let it=[];
-      if(f)it=trace(c.R,f.f)||[];else if(c.from!=null||c.list.length>1||c.list[0].via!==undefined)it=reach(c.list,c.from).items||[];
-      const N=notes(it,c.list,!!f,c.from!=null);if(f)tail=N.tail;
-      out.push(...N.out);items.push(...it.map(x=>({...x,k:x.k+c.at,run:n})));
+      if(f)it=trace(c.R,f.f)||[];else if(c.from!=null||c.list.length>1)it=reach(c.list,c.from).items||[];
+      const G=[],of=[0];c.list.forEach((e,k)=>{if(k&&sameAs(e,c.list[k-1]))G[G.length-1].to=c.at+k;else G.push({e,at:c.at+k,to:c.at+k});of.push(G.length)});      // tapping one road twice is still one road
+      const N=notes(it.map(x=>({...x,k:of[x.k]})),G.map(g=>g.e),!!f,c.from!=null);if(f)tail=N.tail;
+      N.out.forEach((o,k)=>out.push({...o,at:G[k].at,to:G[k].to}));
+      const I=it.map(x=>({...x,k:x.k+c.at,run:n}));      // a loose end stops at the spot you tapped
+      if(I.length&&c.from==null)I[0].p=upto([...I[0].p].reverse(),c.list[0].q).reverse();
+      if(I.length&&!f){const z=I[I.length-1];z.p=upto(z.p,c.list[c.list.length-1].q)}
+      items.push(...I);
     });
-    // where something is still missing: the number is how many roads come before it
+    // where something is still missing: the number is how many taps come before it
     const gaps=[...(tied?[]:[0]),...C.slice(1).map(c=>c.at),...(fin||!list.length?[]:[list.length])];
     return{items,done,gaps,holes,notes:{out,tail}};
-  }
-  // A tapped piece with no name is followed while there is only one way to go, until it becomes a named road.
-  function settle(list,x,start){
-    if(x.i===undefined)return x;
-    let R=reach([...list,{i:x.i}],start);
-    if(R.fail!==undefined||!list.length&&start==null){if(!S[x.i].one)return x;R=reach([{i:x.i}],null);if(R.fail!==undefined)return x}
-    const been=R.items.map(o=>o.f);let f=R.f,n=0;
-    while(n++<60){
-      const o=nexts(head(f)).filter(g=>legal(f,g,()=>{let z=been.length-1;return()=>been[--z]??null})),rs=new Set(o.map(g=>isRoad(S[g>>1])?S[g>>1].r:'x'+g));
-      if(rs.size!==1||S[o[0]>>1].rb)return x;
-      if(isRoad(S[o[0]>>1]))return{r:S[o[0]>>1].r,via:x.i,q:x.q};
-      been.push(f=o[0]);
-    }
-    return x;
   }
   // How far apart two things are, in a straight line, at their closest. A thing is a spot or a road.
   const lines=e=>Array.isArray(e)?[{p:[e],b:[...e,...e]}]:e.r!==undefined?byRoad[e.r].map(i=>S[i]):[S[e.i]];
@@ -154,58 +161,21 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
       for(const p of s.p)for(const q of t.p){const x=(p[0]-q[0])*KX,y=(p[1]-q[1])*KY,d=x*x+y*y;if(d<m.d)m={d,p,q}}}
     m={...m,d:Math.sqrt(m.d)};near1.set(key,m);return m}
   const sameAs=(a,b)=>a.r!==undefined?a.r===b.r:a.i===b.i;
-  // Works out where a tapped road belongs. It goes where it leaves the fewest gaps; if that ties, where it's least out of the way.
-  // Returns {list, at, holes} or {why}.
+  // Where a new spot goes in the line: where it joins up best, then where it adds the least distance. Nothing else in the line moves.
+  // Two spots on the same road belong together, so whether they join up doesn't say which comes first.
   function place(list,x,start,end){
-    const now=split(list,start,end),A=start!=null?at[start]:null,Z=end!=null?at[end]:null;
-    const lead=x.i!==undefined?settle([],x,null):x;
-    if(x.i!==undefined&&lead.r!==undefined){const j=list.findIndex(e=>e.r===lead.r);   // a slip road onto a road you already picked
-      if(j>=0){const l=[...list];l[j]={...l[j],via:x.i};const h=split(l,start,end).holes;if(h<=now.holes)return{list:l,at:j,holes:h}}}
-    const tryAt=p=>{const c=[...now.C].reverse().find(c=>c.at<p),y=c?settle(list.slice(c.at,p),x,c.from):settle([],x,start);
-      if(p&&sameAs(list[p-1],y)||p<list.length&&sameAs(list[p],y))return null;      // a road can be used twice, but not twice running
-      const l=[...list.slice(0,p),y,...list.slice(p)];
-      const prev=p?list[p-1]:A,next=p<list.length?list[p]:Z;
-      return{list:l,at:p,holes:split(l,start,end).holes,prev,next}};
-    // How far the whole trip is: what's driven, and a straight line across every gap.
-    const trip=(l,p)=>{let d=0;const {C}=split(l,start,end);C.forEach((c,n)=>{const y=c.from!=null||c.list.length>1?n===C.length-1&&end!=null&&c.R&&endsAt(c.R,end):null,it=y?trace(c.R,y.f):c.from!=null||c.list.length>1?reach(c.list,c.from).items:null;
-        for(const x of it||[])d+=x.s.L;if(c.from==null)d+=n?apart(C[n-1].list.at(-1),c.list[0]).d:A?apart(A,c.list[0]).d:0;if(n===C.length-1&&!y&&Z)d+=apart(c.list.at(-1),Z).d});return d};
-    const G=[...(now.tied?[]:[0]),...now.C.slice(1).map(c=>c.at),...(now.fin?[]:[list.length])].filter((p,i,a)=>a.indexOf(p)===i);
-    const all=[...list.map((_,p)=>p),list.length].map(tryAt).filter(Boolean),least=t=>{if(t.length>1)for(const x of t){const y=x.list[x.at];x.way=(x.prev?apart(x.prev,y).d:0)+(x.next?apart(y,x.next).d:0)-(x.prev&&x.next?apart(x.prev,x.next).d:0)}return t.sort((a,b)=>(a.way||0)-(b.way||0))[0]};
-    if(!all.length)return{why:'That leads back onto a road you already have.'};
-    // It goes where it leaves the fewest gaps. But if it lies between two roads that only join by a longer way, it goes there, even if that opens a gap:
-    // you tapped it, so it beats a way round that you didn't.
-    const m=Math.min(...all.map(t=>t.holes)),b=least(all.filter(t=>t.holes===m));
-    if(m>=now.holes&&!G.includes(b.at)||m>=now.holes&&list.length>1){
-      const was=trip(list),inside=all.filter(t=>t.at&&t.at<list.length&&!G.includes(t.at)&&t.holes<=now.holes+1&&t.holes>=now.holes);
-      for(const t of inside)t.far??=trip(t.list);const taps=t=>{const [a,c,b]=[t.list[t.at-1],t.list[t.at],t.list[t.at+1]].map(e=>e.q),it=whole??=solve(list,start,end).items;      // if it opens a gap, the spots you tapped have to be nearer than the way the two roads take you now
-          return!a||!b||!c||dist(a,c)+dist(c,b)<it.filter(o=>o.k===t.at||o.k===t.at+1).reduce((d,o)=>d+o.s.L,0)};let whole;
-      const c=inside.filter(t=>t.far<was&&(t.holes<=now.holes||taps(t))).sort((a,b)=>a.far-b.far)[0];
-      if(c&&c!==b&&(c.holes>b.holes||c.far<(b.far??trip(b.list)))){const l=[...c.list];l[c.at]={...l[c.at],pin:1};return{...c,list:l}}
-    }
+    const Q=[start!=null?at[start]:null,...list.map(e=>e.q),end!=null?at[end]:null],d=(a,b)=>a&&b?dist(a,b):0;let b=null;
+    for(let p=0;p<=list.length;p++){const l=[...list.slice(0,p),x,...list.slice(p)],w=d(Q[p],x.q)+d(x.q,Q[p+1])-d(Q[p],Q[p+1]),s=split(l,start,end),h=s.holes-s.C.filter(c=>c.at&&sameAs(l[c.at],l[c.at-1])).length;if(!b||h<b.h||h===b.h&&w<b.w)b={w,h,list:l,at:p}}
     return b;
   }
-  // A road beside a gap moves to another gap whenever that leaves fewer gaps. Nothing that already joins up is touched otherwise.
-  const twice=l=>l.some((e,i)=>i&&sameAs(e,l[i-1]));
-  function mend(list,start,end){
-    let now=split(list,start,end);
-    for(let again=true;again&&now.holes>1;){again=false;
-      const G=[...(now.tied?[]:[0]),...now.C.slice(1).map(c=>c.at),...(now.fin?[]:[list.length])],J=new Set(G.flatMap(p=>[p-1,p]).filter(j=>j>=0&&j<list.length));
-      for(const j of J){if(list[j].pin)continue;for(const p of G){if(p===j||p===j+1)continue;
-          const l=[...list],[y]=l.splice(j,1);l.splice(p>j?p-1:p,0,y);if(twice(l))continue;const n=split(l,start,end);if(n.holes<now.holes){list=l;now=n;again=true;break}}
-        if(again)break}
-      if(!again)for(const c of now.C)if(c.list.length>1){      // or a whole stretch was put together back to front
-          if(c.list.some(e=>e.pin))continue;
-          const l=[...list];l.splice(c.at,c.list.length,...[...c.list].reverse());if(twice(l))continue;const n=split(l,start,end);if(n.holes<now.holes){list=l;now=n;again=true;break}}}
-    return list;
-  }
-  // Why there's a gap before road p in the list, if there's a reason worth giving
   function why(list,p){
     const a=list[p-1],b=list[p];
     if(!a||!b)return'';
     const own=e=>(e.r!==undefined?byRoad[e.r].filter(i=>!S[i].link):[e.i]).map(i=>S[i]),T=new Set(own(b).flatMap(s=>[s.u,s.v]));
     if(!own(a).some(s=>T.has(s.u)||T.has(s.v)))return'';
+    if(sameAs(a,b))return `${label(a)} breaks here. Tap a road in between.`;
     const part=(a.r!==undefined?byRoad[a.r]:[a.i]).some(i=>S[i].acc)?` Part of ${label(a)} is for access only.`:'';
-    return `You can't legally turn from ${label(a)} onto ${label(b)}.${part}`;
+    return `You can't legally get from ${label(a)} onto ${label(b)} this way.${part}`;
   }
 
   const deg=(a,b)=>Math.atan2((b[0]-a[0])*kx(a[1]),(b[1]-a[1])*KY)*180/Math.PI,diff=(a,b)=>(b-a+540)%360-180;
@@ -238,10 +208,11 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
   function notes(it,list,done,tied){
     const out=[],first=[];
     // the road as a sign shows it. From piece q on, it lists the names you'll meet, up to the next thing you do on that road.
+    // A numbered road goes by its number, so only the name where you join it is given, and any stretch that's shut to cars at times.
     const road=(k,q,z)=>{const x=list[k-1];if(!x)return{name:'',ref:'',c:0};if(x.r===undefined)return{name:label(x),ref:'',c:S[x.i].c};
       const R=roads[x.r],o={name:R[1]&&R[1]!==R[0]||R[1]&&!/^M/.test(R[1])?'':R[0],ref:R[1],c:R[2],more:[]};
       if(q!=null){const n=[];for(let j=q;j<(z??it.length);j++){const y=it[j];if(y.k!==k||!y.on||y.s.rb||n.includes(y.s.nm))continue;if(!n.length)o.c=names[y.s.nm][2];n.push(y.s.nm)}
-        const w=[];for(const m of n){const t=names[m][0];if(t===R[1]||w.some(a=>a.name===t))continue;w.push({name:t,shut:hours[m]})}
+        const w=[];for(const m of n){const t=names[m][0];if(t===R[1]||w.some(a=>a.name===t)||R[1]&&m!==n[0]&&!hours[m])continue;w.push({name:t,shut:hours[m]})}
         if(w.length){o.name=w[0].name;o.shut=w[0].shut;o.more=w.slice(1)}}
       return o};
     const signAt=(q,to)=>{for(let j=q;j<it.length&&j<=to;j++){const w=it[j].f&1?it[j].s.back:it[j].s.sign;if(w)return w}return''};
@@ -286,7 +257,11 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
     }
     // hand each sign to the road it leads onto
     const per=list.map(()=>[]),tail=[],from=k=>it.findIndex(x=>x.k===k&&x.on);
-    const say=out.filter(o=>!(o.a==='ahead'&&!o.arrive&&o.to!=null&&it[o.to].on&&it[o.to].k===o.k));      // carrying on along your own road is nothing to do
+    // Staying on a numbered road isn't a sign of its own: its number is on the signs at every junction. It goes inside that road's sign, as a small icon.
+    // Coming off a slip road onto it still counts, because that's where you pick your direction, and so does turning back along it.
+    const stays=o=>{const e=list[o.k-1],j=it.findIndex((x,i)=>i>=o.at&&x.on&&!x.s.rb);if(o.arrive||j<0||it[j].k!==o.k||e?.r===undefined||!roads[e.r][1]||!it.some((x,i)=>i<o.at&&x.k===o.k&&x.on&&!x.s.rb&&!x.s.link))return false;
+      const p=along(it,o.at,-1,200);return dist(p,along(it,j,1,200))>dist(p,it[o.at].p[0])};
+    const say=out.filter(o=>!stays(o)&&!(o.a==='ahead'&&!o.arrive&&o.to!=null&&it[o.to].on&&it[o.to].k===o.k));      // carrying on along your own road is nothing to do
     // how long you stay on a road: from where you join it to the next thing you do. Not known where it runs into a gap.
     const len=(a,m)=>{const z=say[m];if(!z&&!done)return null;let d=0;for(let j=a;j<(z?z.at:it.length);j++)d+=it[j].s.L;return d};
     say.forEach((o,m)=>{const n=o.to!=null&&it[o.to]&&it[o.to].on?it[o.to].k:0;
@@ -301,6 +276,9 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
       else if(f>=0){const rb=l.find(o=>!o.part&&o.a==='round'&&o.at===f),q=rb&&l.filter(o=>o.part).pop();      // you join it at a roundabout, and that sign says so
         if(rb){if(q)Object.assign(q,mine,{part:false,far:null});return}
         const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
+    // what you do to stay on a road goes inside that road's sign, with how far it is to each from the last, and then to the end
+    for(const o of out)if(stays(o)&&!(o.a==='ahead')){const l=per[o.k-1].filter(s=>!s.part),s=l.filter(s=>(s.to??0)<=o.at).pop()||l[0];if(!s)continue;
+      let d=0;for(let j=s.at2??s.to??Math.max(0,from(o.k));j<o.at;j++)d+=it[j].s.L;s.at2=o.at;(s.stay=s.stay||[]).push({...o,leg:d});if(s.far!=null)s.rest=(s.rest??s.far)-d}
     return{first,tail,out:list.map((x,k)=>({name:label(x),signs:per[k],items:it.filter(o=>o.k===k+1)}))};
   }
   // Which files does this need? Small squares have to be there wherever something happens on the route, so that every junction is complete.
@@ -313,6 +291,6 @@ const past=e=>()=>{let q=k,x=e;return()=>{if(x==null)return null;const r=(q===k?
     I.forEach((x,n)=>{const p=I[n-1];if(big(x))o.add(x.s.t);if(p&&p.run===x.run&&(big(x)||big(p)||p.k!==x.k||p.s.nm!==x.s.nm)){o.add(x.s.t);o.add(p.s.t)}});
     return[...o].filter(t=>!have.s.has(t)).map(t=>['s',t])}
   const find=(name,q)=>{let b=null;for(const m of[300,3000])if(!b)for(const i of around(q,m)){const s=S[i];if(s.nm>=0&&!s.link&&(names[s.nm][0]===name||roads[s.r][1]===name)){const d=toLine(q,s.p);if(!b||d<b.d)b={r:s.r,q,d,i}}}return b};
-  return{add,have,where,cover,whole,wants,local,sq,hours,names,find,toLine,S,byRoad,at,roads,arm,near,snap,solve,split,place,mend,settle,apart,why,sameAs,label,dist,run,legal};
+  return{add,have,where,cover,whole,wants,local,sq,hours,names,find,toLine,S,byRoad,at,roads,arm,near,snap,solve,split,place,stub,spotOn:(i,q)=>upto(S[i].p,q).at(-1),apart,why,sameAs,label,dist,run,legal};
 }
 if(typeof module!=='undefined')module.exports=Engine;

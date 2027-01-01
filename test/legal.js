@@ -13,10 +13,10 @@ while(Date.now()-t0<20000){
   for(let k=0;k<7;k++){
     if(l.length&&rnd()<.7){const e=l[l.length-1],own=e.r!==undefined?X.byRoad[e.r]:[e.i],y=X.S[own[Math.floor(rnd()*own.length)]];w=y.p[rnd()<.5?0:y.p.length-1]}else w=[w[0]+(rnd()-.5)*.02,w[1]+(rnd()-.5)*.012];
     const near=X.near(w,120,0).filter(x=>!l.some(e=>X.sameAs(e,x)));if(!near.length)continue;const x=near[Math.floor(rnd()*Math.min(4,near.length))];taps++;
-    if(x.r!==undefined)load(X.whole(x.r));const t=Date.now(),r=X.place(l,{...(x.r!==undefined?{r:x.r}:{i:x.i}),q:w},S0,E0);if(r.list)l=X.mend(r.list,S0,E0);else refused++;slow=Math.max(slow,Date.now()-t);
+    if(x.r!==undefined)load(X.whole(x.r));const t=Date.now(),r=X.place(l,{...(x.r!==undefined?{r:x.r}:{i:x.i}),q:w},S0,E0);if(r.list)l=r.list;else refused++;slow=Math.max(slow,Date.now()-t);
     if(l.some((e,i)=>i&&X.sameAs(e,l[i-1])))bad.twice++;
   }
-  if(!l.length)continue;const z=l[l.length-1],E1=rnd()<.5?E0:X.S[z.r!==undefined?X.byRoad[z.r][0]:z.i].v;l=X.mend(l,S0,E1);const R=solve(l,S0,E1),I=R.items;raw();routes++;if(R.done)whole++;if(R.notes.out.length!==l.length)bad.count++;
+  if(!l.length)continue;const z=l[l.length-1],E1=rnd()<.5?E0:X.S[z.r!==undefined?X.byRoad[z.r][0]:z.i].v;const R=solve(l,S0,E1),I=R.items;raw();routes++;if(R.done)whole++;if(R.notes.out.length!==l.length)bad.count++;
   I.forEach((x,k)=>{steps++;const g=X.S[x.i].g,[o,u,v]=one.get(g);if(x.f&1&&o)bad.wrongWay++;const p=I[k-1];if(!p||p.run!==x.run)return;
     const [,pu,pv]=one.get(X.S[p.i].g);if((p.f&1?pu:pv)!==(x.f&1?v:u))bad.jump++;if(p.i===x.i)bad.uTurn++;if(ban.has(X.S[p.i].g*2+(p.f&1)+'_'+(g*2+(x.f&1))))bad.banned++;
     if(X.S[p.i].acc&&!X.S[x.i].acc&&I.slice(0,k).some(y=>y.run===x.run&&!X.S[y.i].acc))bad.cutThrough++});
