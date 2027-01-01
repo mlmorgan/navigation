@@ -129,11 +129,6 @@ function Engine(){
   // the part of a line from one end to the spot nearest q
   function upto(p,q){let b={d:1e12};const KX=kx(q[1]);for(let k=1;k<p.length;k++){const ax=(p[k-1][0]-q[0])*KX,ay=(p[k-1][1]-q[1])*KY,dx=(p[k][0]-p[k-1][0])*KX,dy=(p[k][1]-p[k-1][1])*KY,t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1))),d=Math.hypot(ax+t*dx,ay+t*dy);if(d<b.d)b={d,k,c:[p[k-1][0]+(p[k][0]-p[k-1][0])*t,p[k-1][1]+(p[k][1]-p[k-1][1])*t]}}
     return[...p.slice(0,b.k),b.c]}
-  // a short length of the road either side of the spot you tapped
-  function stub(e,m){
-    const s=lines(e).reduce((b,s)=>{const d=toLine(e.q,s.p);return!b||d<b.d?{d,p:s.p}:b},null).p;
-    const half=p=>{const l=upto(p,e.q).reverse(),o=[l[0]];let left=m;for(let k=1;k<l.length&&left>0;k++){const d=dist(l[k-1],l[k]);o.push(d<=left?l[k]:[l[k-1][0]+(l[k][0]-l[k-1][0])*left/d,l[k-1][1]+(l[k][1]-l[k-1][1])*left/d]);left-=d}return o};
-    return[...half(s).reverse(),...half([...s].reverse()).slice(1)]}
   function solve(list,start,end){
     const {C,tied,fin,holes}=split(list,start,end),done=!!list.length&&!holes;let items=[],out=[],tail=[];
     C.forEach((c,n)=>{
@@ -291,6 +286,6 @@ function Engine(){
     I.forEach((x,n)=>{const p=I[n-1];if(big(x))o.add(x.s.t);if(p&&p.run===x.run&&(big(x)||big(p)||p.k!==x.k||p.s.nm!==x.s.nm)){o.add(x.s.t);o.add(p.s.t)}});
     return[...o].filter(t=>!have.s.has(t)).map(t=>['s',t])}
   const find=(name,q)=>{let b=null;for(const m of[300,3000])if(!b)for(const i of around(q,m)){const s=S[i];if(s.nm>=0&&!s.link&&(names[s.nm][0]===name||roads[s.r][1]===name)){const d=toLine(q,s.p);if(!b||d<b.d)b={r:s.r,q,d,i}}}return b};
-  return{add,have,where,cover,whole,wants,local,sq,hours,names,find,toLine,S,byRoad,at,roads,arm,near,snap,solve,split,place,stub,spotOn:(i,q)=>upto(S[i].p,q).at(-1),apart,why,sameAs,label,dist,run,legal};
+  return{add,have,where,cover,whole,wants,local,sq,hours,names,find,toLine,S,byRoad,at,roads,arm,near,snap,solve,split,place,spotOn:(i,q)=>upto(S[i].p,q).at(-1),apart,why,sameAs,label,dist,run,legal};
 }
 if(typeof module!=='undefined')module.exports=Engine;

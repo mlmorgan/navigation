@@ -124,12 +124,14 @@ function update(){
   // every junction on the route needs its small streets, for counting exits and working out turns
   const more=X.wants(R);if(more.length&&IX&&more.some(([k,t])=>IX[k].has(t)))next(async()=>{if(await load(more))update()});
   if(ready){
-    // one line from start to finish: solid where your roads join up, dashed straight across whatever is still missing
+    // one line from start to finish: solid where your roads join up, dashed straight across whatever is still missing, and a dot everywhere you tapped
     const run=[];for(const x of R.items){const l=run[x.run]??=[];l.push(...(l.length?x.p.slice(1):x.p))}
     map.getSource('trip').setData(fc(run.filter(Boolean).map(l=>ln(l))));
     const from=p=>p?(run[runOf(p-1)]?.at(-1)??T.roads[p-1].q):T.start?.at,to=p=>p<n?T.roads[p].q:T.end?.at;
     map.getSource('gaps').setData(fc((n?R.gaps:[0]).map(p=>[from(p),to(p)]).filter(([a,b])=>a&&b).map(l=>ln(l))));
-    loose();
+    map.getSource('dots').setData(fc(T.roads.map(e=>({type:'Feature',properties:{},geometry:{type:'Point',coordinates:e.q}}))));
+    // a road that isn't joined to anything yet is shown whole, in grey
+    map.getSource('picked').setData(fc(T.roads.filter((e,k)=>R.gaps.includes(k)&&R.gaps.includes(k+1)).flatMap(e=>e.r===undefined?[ln(X.S[e.i].p)]:X.byRoad[e.r].map(i=>ln(X.S[i].p)))));
     map.getSource('ends').setData(fc([[T.start,'start'],[T.end,'end']].filter(x=>x[0]).map(([p,kind])=>({type:'Feature',properties:{name:p.name,kind},geometry:{type:'Point',coordinates:p.at}}))));
     for(const id of PLACES)map.setLayoutProperty(id,'visibility',arm?'visible':'none');
   }
@@ -158,8 +160,6 @@ function update(){
   if(h)h.scrollIntoView({block:'nearest'});(n?g:null)?.scrollIntoView({block:'nearest'});
   document.documentElement.style.setProperty('--ph',document.body.classList.contains('read')?'0px':$('panel').offsetHeight+'px');
 }
-// A road that isn't joined to anything yet shows as a short length of line where you tapped it, the same size on screen at any zoom.
-function loose(){const m=22*40075016*Math.cos(54*Math.PI/180)/(512*2**map.getZoom());map.getSource('loose').setData(fc(T.roads.filter((e,k)=>R.gaps.includes(k)&&R.gaps.includes(k+1)).map(e=>ln(X.stub(e,m)))))}
 const fit=(p,z)=>map.fitBounds(p.reduce((b,q)=>b.extend(q),new maplibregl.LngLatBounds(p[0],p[0])),{padding:{top:70,left:50,right:60,bottom:$('panel').offsetHeight+50},maxZoom:z,bearing:map.getBearing(),animate:false});
 function lookGap(p){     // the two spots either side of it
   fit([p?T.roads[p-1].q:T.start.at,p<T.roads.length?T.roads[p].q:T.end.at],16);
@@ -262,16 +262,17 @@ map.on('load',()=>{
     paint:{'text-color':'#1b1b1b','text-halo-color':'#fff','text-halo-width':2}});
 
   const all=map.getStyle().layers,lastRoad=all.findLastIndex(l=>l['source-layer']==='transportation'&&l.type!=='symbol'),names=all.slice(lastRoad+1).find(l=>l.type==='symbol').id;
-  for(const s of['gaps','trip','loose'])map.addSource(s,{type:'geojson',data:fc([])});
+  for(const s of['picked','gaps','trip','dots'])map.addSource(s,{type:'geojson',data:fc([])});
   const line=(id,p,source=id)=>map.addLayer({id,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
+  line('picked-edge',{'line-color':'#fff','line-width':12},'picked');line('picked',{'line-color':'#8a8a8a','line-width':7});
   line('gaps-edge',{'line-color':'#fff','line-width':8,'line-dasharray':[.05,1.1]},'gaps');line('gaps',{'line-color':LINE,'line-width':4.5,'line-dasharray':[.1,1.95]});
   line('trip-edge',{'line-color':'#fff','line-width':13},'trip');line('trip',{'line-color':LINE,'line-width':8});
-  line('loose-edge',{'line-color':'#fff','line-width':13},'loose');line('loose',{'line-color':LINE,'line-width':8});map.on('zoomend',()=>{if(ready)loose()});
   // one-way arrows, much earlier than the map normally shows them
   for(const id of['road_one_way_arrow','road_one_way_arrow_opposite']){map.setLayerZoomRange(id,13.5,24);map.setLayoutProperty(id,'icon-size',1.3);map.setLayoutProperty(id,'symbol-spacing',110);map.moveLayer(id,names)}
   // which way you're going
   const A=document.createElement('canvas');A.width=A.height=28;const y=A.getContext('2d');y.strokeStyle='#fff';y.lineWidth=5;y.lineCap=y.lineJoin='round';y.beginPath();y.moveTo(9,5);y.lineTo(19,14);y.lineTo(9,23);y.stroke();map.addImage('way',y.getImageData(0,0,28,28),{pixelRatio:2});
   map.addLayer({id:'ways',type:'symbol',source:'trip',layout:{'symbol-placement':'line','symbol-spacing':70,'icon-image':'way','icon-size':1,'icon-allow-overlap':true,'icon-ignore-placement':true}},names);
+  map.addLayer({id:'dots',type:'circle',source:'dots',paint:{'circle-radius':8,'circle-color':'#fff','circle-stroke-color':LINE,'circle-stroke-width':5}});map.moveLayer('dots','ends');
   next(async()=>{await restore();ready=true;update();if(T.start&&T.end)fit([T.start.at,T.end.at],16);else if(T.start||T.end)fit([(T.start||T.end).at],14)});
 });
 map.on('error',()=>{if(!ready)$('say').textContent='The map could not load. It needs an internet connection.'});
