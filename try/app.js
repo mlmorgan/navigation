@@ -55,16 +55,19 @@ function tidy(){
 }
 
 // Roads drawn as in a UK road atlas: thick blue motorways, green main routes, red A roads, yellow B roads, thin pale lanes. The same tiles, other colours and widths.
-const ROAD={motorway:['#1f6fc4','#0d3f7a',[1.4,2.6,4.6,7.5,11,28]],trunk:['#1f9a55','#0b5a2e',[.9,1.5,2.5,5.2,8.5,23]],primary:['#e0453a','#98201a',[.4,.9,1.6,4.2,7.2,21]],secondary:['#f7c331','#a87a0c',[0,.4,1,3.4,6.2,17]],tertiary:['#fdf0a8','#b3a468',[0,0,.5,2.2,5,15]]};
+// Zoomed out, only the roads you'd cross the country on are drawn, and the smaller ones come in softly as there's room for them.
+const ROAD={motorway:['#2f7fd0','#1a5596',[1.6,2.6,4,7.5,11,28]],trunk:['#3fa76c','#21754a',[.5,1,2.1,5,8.5,23]],primary:['#e5695e','#a8382f',[0,0,1.2,4,7.2,21]],secondary:['#f5cd5b','#b18b2b',[0,0,.5,3.2,6.2,17]],tertiary:['#fdf3bd','#bbae78',[0,0,0,2.1,5,15]]},REDS=8;
 function atlas(){
   const Z=[5,7,9,12,14,20],C=Object.entries(ROAD),by=(f,other)=>['match',['get','class'],...C.flatMap(([c,v])=>[c,f(v)]),other];
   for(const l of map.getStyle().layers){
     const m=/^(road|bridge|tunnel)_(motorway|trunk_primary|secondary_tertiary|motorway_link|link)(_casing)?$/.exec(l.id);if(!m)continue;
-    const edge=m[3],slip=/link/.test(m[2]),w=(v,k)=>{const x=v[2][k]*(slip?.6:1);return x&&edge?x+[.5,.6,.9,1.6,2.2,3][k]:x};
+    const edge=m[3],slip=/link/.test(m[2]),w=(v,k)=>{const x=v[2][k]*(slip?.6:1);return x&&edge?x+[0,0,.5,1.5,2.2,3][k]:x};
     map.setPaintProperty(l.id,'line-color',by(v=>v[edge?1:0],edge?'#b3a468':'#fdf0a8'));
     map.setPaintProperty(l.id,'line-width',['interpolate',['exponential',1.2],['zoom'],...Z.flatMap((z,k)=>[z,by(v=>w(v,k),edge?k+1:k)])]);
     if(m[1]==='tunnel'&&!edge)map.setPaintProperty(l.id,'line-opacity',.55);
   }
+  // red A roads wait until you're close enough to read them
+  for(const l of map.getStyle().layers)if(/_(trunk_primary)(_casing)?$/.test(l.id))map.setPaintProperty(l.id,'line-opacity',['interpolate',['linear'],['zoom'],REDS,['match',['get','class'],'primary',0,1],REDS+1,1]);
   for(const id of['road_minor_casing','road_service_track_casing'])map.setPaintProperty(id,'line-color','#bdb8b0');
   for(const id of['highway-name-major','highway-name-minor'])for(const [k,v] of[['text-color','#333'],['text-halo-color','#fff'],['text-halo-width',2],['text-halo-blur',0]])map.setPaintProperty(id,k,v);      // names stay readable over your route
   // road numbers in the colours of their signs
@@ -72,6 +75,7 @@ function atlas(){
     map.addImage(id,x.getImageData(0,0,40,32),{pixelRatio:2,stretchX:[[10,30]],stretchY:[[10,22]],content:[7,5,33,27]})}
   const N='highway-shield-non-us',pick=(m,t,a)=>['match',['get','class'],'motorway',m,'trunk',t,a];
   for(const [k,v] of[['icon-image',pick('no-m','no-t','no-a')],['icon-text-fit','both'],['text-font',['Noto Sans Bold']],['text-size',11]])map.setLayoutProperty(N,k,v);
+  map.setLayerZoomRange(N,6,24);map.setLayoutProperty(N,'symbol-sort-key',pick(0,1,2));map.setLayoutProperty(N,'symbol-spacing',260);
   map.setPaintProperty(N,'text-color',pick('#fff','#ffd21f','#111'));
 }
 
@@ -238,7 +242,7 @@ async function tap(e){
   }
   const m=40075016*Math.cos(q[1]*Math.PI/180)/(512*2**map.getZoom()),z=map.getZoom();
   // only what you can see at this zoom, and only what's right under your finger
-  const low=z<11?5:z<12.5?4:z<14?3:0;
+  const low=z<REDS?6:z<11?5:z<12.5?4:z<14?3:0;
   await load(X.cover(q,20*m).filter(([k])=>k==='m'||z>=11));
   const say=t=>{warn=t;hot=sel=-1;update()},all=X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
   // Tap your line to take that road off. Tap any other road and the line goes through that spot.
