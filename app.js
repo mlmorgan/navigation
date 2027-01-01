@@ -119,7 +119,7 @@ function update(){
   // every junction on the route needs its small streets, for counting exits and working out turns
   const more=X.wants(R);if(more.length&&IX&&more.some(([k,t])=>IX[k].has(t)))next(async()=>{if(await load(more)){T.roads=X.mend(T.roads,...nodes());update()}});
   if(ready){
-    // a road with a loose end is shown whole, in pale red, so you can see where it could join
+    // a road with a loose end is shown whole, in grey, so you can see where it could join
     const loose=new Set(R.gaps.flatMap(p=>[p-1,p]).filter(j=>j>=0&&j<n));
     map.getSource('picked').setData(fc([...loose].flatMap(j=>{const e=T.roads[j];return e.r===undefined?[ln(X.S[e.i].p)]:X.byRoad[e.r].map(i=>ln(X.S[i].p))})));
     map.getSource('trip').setData(fc(R.items.map(x=>ln(x.p))));
@@ -213,7 +213,7 @@ async function tap(e){
   }
   const m=40075016*Math.cos(q[1]*Math.PI/180)/(512*2**map.getZoom()),z=map.getZoom();
   // only what you can see at this zoom, and only what's right under your finger
-  const low=z<11?5:z<12.5?4:z<14?3:0,all0=()=>X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
+  const low=z<REDS?6:z<11?5:z<12.5?4:z<14?3:0,all0=()=>X.near(q,20*m,low).filter(x=>x.r!==undefined||z>=13);
   await load(X.cover(q,20*m).filter(([k])=>k==='m'||z>=11));
   // a road is yours where it's highlighted: tapping there removes it. Elsewhere along the same road, a tap uses it again.
   const loose=new Set(R.gaps.flatMap(p=>[p-1,p]));
@@ -246,7 +246,7 @@ map.on('load',()=>{
     if(l.type==='fill-extrusion')map.removeLayer(l.id);
     else if(l.type==='fill'&&l['source-layer']==='building')map.setLayerZoomRange(l.id,l.minzoom||0,24);
   }
-  tidy();
+  tidy();atlas(map);
   // start and destination
   const mark=(id,color,r)=>{const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d');
     for(const [k,f] of [[2,'#fff'],[8,color]]){x.fillStyle=f;x.beginPath();x.roundRect(k,k,48-2*k,48-2*k,Math.max(0,r-k));x.fill()}
@@ -259,9 +259,9 @@ map.on('load',()=>{
 
   const all=map.getStyle().layers,lastRoad=all.findLastIndex(l=>l['source-layer']==='transportation'&&l.type!=='symbol'),names=all.slice(lastRoad+1).find(l=>l.type==='symbol').id;
   for(const s of['picked','trip'])map.addSource(s,{type:'geojson',data:fc([])});
-  const line=(id,p)=>map.addLayer({id,type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
-  line('picked',{'line-color':'#f3b0a5','line-width':9});
-  line('trip',{'line-color':'#d4351c','line-width':6,'line-opacity':.85});
+  const line=(id,p,source=id)=>map.addLayer({id,type:'line',source,layout:{'line-cap':'round','line-join':'round'},paint:p},names);
+  line('picked-edge',{'line-color':'#fff','line-width':12},'picked');line('picked',{'line-color':'#8a8a8a','line-width':7});
+  line('trip-edge',{'line-color':'#fff','line-width':12},'trip');line('trip',{'line-color':LINE,'line-width':7});
   // one-way arrows, much earlier than the map normally shows them
   for(const id of['road_one_way_arrow','road_one_way_arrow_opposite']){map.setLayerZoomRange(id,13.5,24);map.setLayoutProperty(id,'icon-size',1.3);map.setLayoutProperty(id,'symbol-spacing',110);map.moveLayer(id,names)}
   next(async()=>{await restore();ready=true;update();if(T.start&&T.end)fit([T.start.at,T.end.at],16);else if(T.start||T.end)fit([(T.start||T.end).at],14)});

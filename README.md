@@ -5,6 +5,7 @@ Plan your own route anywhere in the UK. You tap the roads, and the page checks t
 It's a plain static site: no server, accounts, database or keys. Routes are saved on your own device.
 
 - `index.html`, `app.js`: the page
+- `atlas.js`: draws the map like a road atlas
 - `engine.js`: works out how the roads you tapped join up, and writes the notes
 - `try/`: a trial of another way to build a route, at `/try/` on the site. The line goes through the exact spots you tap, and is dashed where roads are still missing. It shares `data/` and `lib/`
 - `data/`: the roads and search index, as small gzipped files fetched when needed
