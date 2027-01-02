@@ -252,9 +252,8 @@ function Engine(){
     // hand each sign to the road it leads onto
     const per=list.map(()=>[]),tail=[],from=k=>it.findIndex(x=>x.k===k&&x.on);
     // Staying on a numbered road isn't a sign of its own: its number is on the signs at every junction. It goes inside that road's sign, as a small icon.
-    // Coming off a slip road onto it still counts, because that's where you pick your direction, and so does turning back along it.
-    const stays=o=>{const e=list[o.k-1],j=it.findIndex((x,i)=>i>=o.at&&x.on&&!x.s.rb);if(o.arrive||j<0||it[j].k!==o.k||e?.r===undefined||!roads[e.r][1]||!it.some((x,i)=>i<o.at&&x.k===o.k&&x.on&&!x.s.rb&&!x.s.link))return false;
-      const p=along(it,o.at,-1,200);return dist(p,along(it,j,1,200))>dist(p,it[o.at].p[0])};
+    // Coming off a slip road onto it still counts, because that's where you pick your direction.
+    const stays=o=>{const e=list[o.k-1],j=it.findIndex((x,i)=>i>=o.at&&x.on&&!x.s.rb);return!(o.arrive||j<0||it[j].k!==o.k||e?.r===undefined||!roads[e.r][1]||!it.some((x,i)=>i<o.at&&x.k===o.k&&x.on&&!x.s.rb&&!x.s.link))};
     const say=out.filter(o=>!stays(o)&&!(o.a==='ahead'&&!o.arrive&&o.to!=null&&it[o.to].on&&it[o.to].k===o.k));      // carrying on along your own road is nothing to do
     // how long you stay on a road: from where you join it to the next thing you do. Not known where it runs into a gap.
     const len=(a,m)=>{const z=say[m];if(!z&&!done)return null;let d=0;for(let j=a;j<(z?z.at:it.length);j++)d+=it[j].s.L;return d};
@@ -272,7 +271,7 @@ function Engine(){
         const nx=say.findIndex(p=>p.at>f),far=len(f,nx<0?say.length:nx),p=l.filter(o=>o.part).pop();if(p)Object.assign(p,mine,{part:false,far});else l.unshift({a:'ahead',on:road(k),...mine,far})}});
     // what you do to stay on a road goes inside that road's sign, with how far it is to each from the last, and then to the end
     for(const o of out)if(stays(o)&&!(o.a==='ahead')){const l=per[o.k-1].filter(s=>!s.part),s=l.filter(s=>(s.to??0)<=o.at).pop()||l[0];if(!s)continue;
-      let d=0;for(let j=s.at2??s.to??Math.max(0,from(o.k));j<o.at;j++)d+=it[j].s.L;s.at2=o.at;(s.stay=s.stay||[]).push({...o,leg:d});if(s.far!=null)s.rest=(s.rest??s.far)-d}
+      let d=0;for(let j=s.at2??s.to??Math.max(0,from(o.k));j<o.at;j++)d+=it[j].s.L;(s.stay=s.stay||[]).push({...o,leg:d});s.at2=o.to??o.at;if(s.far!=null){for(let j=o.at;j<s.at2;j++)d+=it[j].s.L;s.rest=(s.rest??s.far)-d}}      // each distance starts where you leave the roundabout
     return{first,tail,out:list.map((x,k)=>({name:label(x),signs:per[k],items:it.filter(o=>o.k===k+1)}))};
   }
   // Which files does this need? Small squares have to be there wherever something happens on the route, so that every junction is complete.

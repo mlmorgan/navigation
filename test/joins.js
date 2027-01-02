@@ -13,7 +13,10 @@ let bad=0;const ok=(n,c,m)=>{if(!c)bad++;console.log(c?'ok  ':'FAIL',n,m??'')};
   const two=[...L.slice(0,7),{...m,pin:1},...L.slice(7)],R2=solve(two,s,e);ok('tapping it there twice goes through Penrith',!R2.done||km(R2)>km0+50,km(R2)+' km, gaps '+R2.gaps)}
   // Ross to Abergavenny on the A40
   {const l=build([["A449", [-2.57181, 51.92712]], ["A40", [-2.68835, 51.83473]], ["A465", [-3.016, 51.81115]]],null,null),R=solve(l,null,null),S=signs(R).filter(s=>s.ref==='A40'),m=S[0]&&S[0].stay?.reduce((d,o)=>d+o.leg,S[0].rest);
-  ok('the A40 gets one sign, with its roundabouts inside',S.length===1&&S[0].stay?.length===4&&Math.abs(m-S[0].far)<1,JSON.stringify([text(R),S[0]?.stay?.map(o=>[o.a,o.n,Math.round(o.leg)]),S[0]?.rest]))}
+  ok('the A40 gets one sign, with its roundabouts inside',S.length===1&&S[0].stay?.length===4&&m<=S[0].far&&S[0].far-m<1000,JSON.stringify([text(R),S[0]?.stay?.map(o=>[o.a,o.n,Math.round(o.leg)]),S[0]?.rest]))}
+  // and still one where you go round the last roundabout and 150 yards along the other side of it to reach the A465 to Hereford
+  {const l=build([['A449',[-2.5596,51.9352]],['A40',[-2.75,51.8]],['A465',[-2.9984,51.8435]]],null,null),S=signs(solve(l,null,null)).filter(s=>s.ref==='A40');
+  ok('the A40 is still one sign on the way to the A465 north',S.length===1&&S[0].stay.length===5,JSON.stringify(S.map(s=>s.stay?.map(o=>[o.a,o.n,Math.round(o.leg)]))))}
   // the lane to Llanthony
   load(X.cover([-3.01,51.92],9000));const on=[[-2.99622,51.88324],[-3.00242,51.89314],[-3.02808,51.90266],[-3.04067,51.94536]].map(q=>X.near(q,30,3).map(x=>x.r).filter(r=>r!==undefined)),one=on[0].find(r=>on.every(o=>o.includes(r)));
   const R1=one!==undefined&&X.solve([{r:one,q:[-3.02808,51.90266]}],at([-2.98258,51.88218]),at([-3.04067,51.94536])),S1=R1?[...signs(R1),...R1.notes.tail.filter(s=>!s.arrive&&!s.part)]:[];
