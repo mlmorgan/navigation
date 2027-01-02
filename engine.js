@@ -63,8 +63,10 @@ function Engine(){
   class Heap{constructor(){this.a=[]}push(k,v){const a=this.a;let i=a.push([k,v])-1;while(i){const p=(i-1)>>1;if(a[p][0]<=a[i][0])break;[a[p],a[i]]=[a[i],a[p]];i=p}}
     pop(){const a=this.a,t=a[0],l=a.pop();if(a.length){a[0]=l;let i=0;for(;;){let c=2*i+1;if(c>=a.length)break;if(c+1<a.length&&a[c+1][0]<a[c][0])c++;if(a[i][0]<=a[c][0])break;[a[i],a[c]]=[a[c],a[i]];i=c}}return t}}
 
-  // Your route is a line through the spots you tapped, in order. Each entry is a road (or one unnamed piece) and the spot on it.
-  // A spot covers the piece of road under it, and the other carriageway beside it, as you can't choose which side you'll be on.
+  // Your route is a list of roads, in order. Where you tapped one only helps to put it in the right place in the list:
+  // you drive it from wherever the road before joins it to wherever the next one does, by the shortest legal way.
+  // Roads can meet twice, so you can tap one again to go through that spot (`pin`). That covers the piece of road under it,
+  // and the other carriageway beside it, as you can't choose which side you'll be on.
   const bear=s=>deg(s.p[0],s.p[s.p.length-1]);
   function under(e){
     let b=null,o=null;for(const i of byRoad[e.r]||[]){const s=S[i];if(s.link)continue;const d=toLine(e.q,s.p);if(!b||d<b.d)b={d,i}}
@@ -73,14 +75,14 @@ function Engine(){
     return new Set(o?[b.i,o.i]:[b.i]);
   }
   // Follows the entries in order. Layer 0 gets from the start to the first road; after that you may only use the road you're on,
-  // plus slip roads, roundabouts and the unnamed bits that join it to the next one. A layer with `at` begins at a tapped spot.
+  // plus slip roads, roundabouts and the unnamed bits that join it to the next one. A layer with `at` begins at a spot you tapped twice.
   // Wrong ways and banned turns don't exist here.
   function run(list,start){
-    const L=[];list.forEach((x,k)=>{if(x.r===undefined)return L.push({i:x.i,e:k+1});if(!k||list[k-1].r!==x.r)L.push({r:x.r,e:k+1});L.push({r:x.r,e:k+1,at:under(x)})});
+    const L=[];list.forEach((x,k)=>{if(x.r===undefined)return L.push({i:x.i,e:k+1});if(!k||list[k-1].r!==x.r)L.push({r:x.r,e:k+1});if(x.pin&&[k-1,k+1].some(j=>list[j]&&sameAs(list[j],x)))L.push({r:x.r,e:k+1,at:under(x)})});
     const hit=(k,i)=>{const t=k?L[k-1]:null;return!!t&&(t.r!==undefined?S[i].r===t.r&&!S[i].link:i===t.i)};
     const meets=(k,v)=>adj[v].some(j=>hit(k,j)),touches=(k,v)=>adj[v].some(j=>hit(k,j)||hit(k+1,j));
     const layers=[];let init=new Map();const free=start==null;
-    if(free&&L.length){layers.push(new Map());for(const i of L[0].r!==undefined?L[1].at:[L[0].i]){init.set(i*2,{c:0,from:null});if(!S[i].one)init.set(i*2+1,{c:0,from:null})}}
+    if(free&&L.length){layers.push(new Map());for(const i of L[0].r!==undefined?byRoad[L[0].r]||[]:[L[0].i]){init.set(i*2,{c:0,from:null});if(!S[i].one)init.set(i*2+1,{c:0,from:null})}}
     for(let k=free?1:0;k<=L.length;k++){
       const ends=k===0||k===L.length||!!(L[k-1]&&L[k-1].i!==undefined)||!!(L[k]&&L[k].i!==undefined),seen=new Map(),h=new Heap(),ni=new Map(),at=L[k]&&L[k].at;
       const cost=f=>{const i=f>>1,s=S[i];
@@ -112,7 +114,7 @@ function Engine(){
   function reach(list,start){        // the cheapest legal way to the last spot
     const R=run(list,start);if(R.fail>=0)return{fail:R.fail};
     const t=R.L[R.L.length-1];let b=null;
-    for(const [f,e] of R.layers[R.layers.length-1])if((t.at?e.same:f>>1===t.i)&&(!b||e.c<b.w))b={w:e.c,f};
+    for(const [f,e] of R.layers[R.layers.length-1])if((t.at?e.same:t.r!==undefined?S[f>>1].r===t.r&&!S[f>>1].link:f>>1===t.i)&&(!b||e.c<b.w))b={w:e.c,f};
     return b?{f:b.f,items:trace(R,b.f)}:{fail:list.length-1};
   }
   // Breaks the list into stretches that join up legally. The first is tied to the start if it can be; the rest hang free.
@@ -137,10 +139,7 @@ function Engine(){
       const G=[],of=[0];c.list.forEach((e,k)=>{if(k&&sameAs(e,c.list[k-1]))G[G.length-1].to=c.at+k;else G.push({e,at:c.at+k,to:c.at+k});of.push(G.length)});      // tapping one road twice is still one road
       const N=notes(it.map(x=>({...x,k:of[x.k]})),G.map(g=>g.e),!!f,c.from!=null);if(f)tail=N.tail;
       N.out.forEach((o,k)=>out.push({...o,at:G[k].at,to:G[k].to}));
-      const I=it.map(x=>({...x,k:x.k+c.at,run:n}));      // a loose end stops at the spot you tapped
-      if(I.length&&c.from==null)I[0].p=upto([...I[0].p].reverse(),c.list[0].q).reverse();
-      if(I.length&&!f){const z=I[I.length-1];z.p=upto(z.p,c.list[c.list.length-1].q)}
-      items.push(...I);
+      items.push(...it.map(x=>({...x,k:x.k+c.at,run:n})));
     });
     // where something is still missing: the number is how many taps come before it
     const gaps=[...(tied?[]:[0]),...C.slice(1).map(c=>c.at),...(fin||!list.length?[]:[list.length])];

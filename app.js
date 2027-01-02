@@ -17,15 +17,15 @@ let queue=Promise.resolve();
 const next=f=>queue=queue.then(async()=>{const t=setTimeout(()=>{$('say').className='';$('say').textContent='Loading roads…';$('say').hidden=false;waiting=1},250);
   try{await f()}catch(e){console.error(e);warn='Couldn\'t load the roads there. Check your connection and try again.';update()}finally{clearTimeout(t);if(waiting){waiting=0;if($('say').textContent==='Loading roads…')$('say').hidden=true}}});
 // Your route stays on this phone. A road is kept with the files it's in, and with its name and the spot you tapped in case the road data is updated.
-const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,
+const save=()=>{if(!IX||!ready)return;try{localStorage.setItem(KEY,JSON.stringify({v:IX.v,start:T.start,end:T.end,roads:T.roads.map(e=>({q:e.q,pin:e.pin,n:X.label(e),r:e.r,i:e.i===undefined?undefined:X.S[e.i].g,
   f:[...(e.r!==undefined?X.whole(e.r):[]),...(e.i!==undefined?[['s',X.S[e.i].t]]:[])]}))}))}catch{}};
 async function restore(){
   let s;try{s=JSON.parse(localStorage.getItem(KEY)||localStorage.getItem('uk-route-1'))}catch{}
   if(!s)return;await index();const same=s.v===IX.v,roads=[];
   await load([s.start,s.end].filter(Boolean).flatMap(p=>X.cover(p.at,1000)));
   for(const e of s.roads){
-    if(same){await load(e.f);const o={q:e.q};if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);roads.push(o);continue}
-    await load(X.cover(e.q,300));const x=X.near(e.q,60,0).find(x=>X.label(x)===e.n);if(x){if(x.r!==undefined)await load(X.whole(x.r));roads.push(x.r!==undefined?{r:x.r,q:e.q}:{i:x.i,q:e.q})}
+    if(same){await load(e.f);const o={q:e.q,pin:e.pin};if(e.r!==undefined)o.r=e.r;if(e.i!==undefined)o.i=X.local.get(e.i);roads.push(o);continue}
+    await load(X.cover(e.q,300));const x=X.near(e.q,60,0).find(x=>X.label(x)===e.n);if(x){if(x.r!==undefined)await load(X.whole(x.r));roads.push({...(x.r!==undefined?{r:x.r}:{i:x.i}),q:e.q,pin:e.pin})}
   }
   T={start:s.start,end:s.end,roads};
 }
@@ -210,8 +210,8 @@ $('onmap').onclick=()=>{shut();arm=want;update()};
 $('unarm').onclick=()=>{arm=null;update()};$('insearch').onclick=()=>search(arm);
 const nodes=()=>[T.start&&X.snap(T.start.at).node,T.end&&X.snap(T.end.at).node];
 const keep=()=>past.push(JSON.stringify(T));
-function add(x){      // the line now goes through this spot; nothing else about it changes
-  keep();const e={...(x.r!==undefined?{r:x.r}:{i:x.i}),q:X.spotOn(x.seg,x.q)};({list:T.roads,at:hot}=X.place(T.roads,e,...nodes()));sel=-1;
+function add(x){      // the road goes where it fits in the list; the others stay as they are
+  keep();const e={...(x.r!==undefined?{r:x.r}:{i:x.i}),q:X.spotOn(x.seg,x.q)};if(T.roads.some(o=>X.sameAs(o,x)))e.pin=1;({list:T.roads,at:hot}=X.place(T.roads,e,...nodes()));sel=-1;
   const it=X.solve(T.roads,...nodes()).items.filter(x=>x.k===hot+1&&x.on),h=[X.S[x.seg].nm,...it.map(x=>x.s.nm)].find(m=>X.hours[m]);
   if(h!==undefined)warn=`Careful: part of ${X.names[h][0]} is closed to cars ${X.hours[h].replace('-',' to ')}.`;update()}
 function drop(k){const o=R.notes.out[k];keep();info=`Removed ${o.name}.`;T.roads.splice(o.at,o.to-o.at+1);hot=sel=-1;update()}
@@ -241,9 +241,9 @@ async function tap(e){
     if(!x||x.r===undefined||x.d>red+8*m)return drop(mine);
     return choose('Which road?',['Add '+X.label(x),()=>next(put)],['Remove '+X.label(T.roads[at]),()=>drop(mine)]);      // taking one off and adding another are too different to guess between
   }
-  // you never need to tap a road twice, unless your route comes back to it later
+  // you never need to tap a road twice, unless your route comes back to it later or the line takes the wrong one of two junctions
   const had=x?T.roads.map((e,k)=>({e,k})).filter(({e})=>X.sameAs(e,x)).sort((a,b)=>X.dist(q,a.e.q)-X.dist(q,b.e.q))[0]:null,nm=x&&X.label(x);
-  if(had)return choose(`You've already picked ${nm}`,['Use it again here',()=>next(put)],['Remove it',()=>drop(group(had.k))]);
+  if(had)return choose(`You've already picked ${nm}`,['Go through here',()=>next(put)],['Remove it',()=>drop(group(had.k))]);
   return x?put():say('No road there. Zoom in and try again.');
 }
 // fetch the streets you're looking at, so a tap answers at once
